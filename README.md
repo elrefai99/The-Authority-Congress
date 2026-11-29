@@ -31,8 +31,13 @@ claude plugin install lx-congress@lx-congress
 Invoke it in Claude Code:
 
 ```text
-/lx-congress:run init
-/lx-congress:run <your task>
+/lx-congress:tac init
+/lx-congress:tac <your task>
+/lx-congress:tac-congress
+/lx-congress:tac-shoura
+/lx-congress:tac-authority
+/lx-congress:tac-veto <ID> ...
+# Legacy alias: /lx-congress:run <your task>
 ```
 
 ### Codex CLI
@@ -42,7 +47,7 @@ codex plugin marketplace add <OWNER>/<REPO>
 codex plugin add lx-congress@lx-congress
 ```
 
-Invoke the bundled skill in Codex with `$lx-congress`.
+Invoke the primary bundled skill in Codex with `$tac`. `$lx-congress` remains a backward-compatible alias. Direct advisory consultations: `$tac-congress`, `$tac-shoura`, `$tac-authority`. Explicit Presidential override: `$tac-veto`.
 
 **Codex agent-role limitation:** Codex plugins currently distribute bundled skills, but custom subagent TOML roles are still project/user configuration files, not plugin components. The Codex plugin install makes the workflow skill available; to enable the named 12 agent definitions for the full 5/4/6 workflow, clone this repository and run the installer below in the target project. Do not assume plugin installation alone registered the 12 custom agents.
 
@@ -56,7 +61,7 @@ npm run build:codex
 .\scripts\install-codex.ps1 -TargetPath "C:\path\to\your-project"
 ```
 
-Codex discovers project skills under `.agents/skills/` and custom agents under `.codex/agents/`. The installer refuses to overwrite existing managed destinations unless `-Force` is supplied. If you want six concurrent subagents, merge this into your existing `.codex/config.toml` (do not replace the file):
+Codex discovers project skills under `.agents/skills/` and custom agents under `.codex/agents/`. The installer adds `$tac`, direct advisory skills, `$tac-veto`, and legacy `$lx-congress`. The installer refuses to overwrite existing managed destinations unless `-Force` is supplied. If you want six concurrent subagents, merge this into your existing `.codex/config.toml` (do not replace the file):
 
 ```toml
 [agents]
