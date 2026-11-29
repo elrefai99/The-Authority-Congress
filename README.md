@@ -103,6 +103,47 @@ scripts/install-codex.ps1         install Codex custom agent roles into a projec
 build.mjs                         build both platform packages
 ```
 
+
+## Platform Compatibility
+
+TAC supports Windows, Linux, and macOS.
+
+| Platform | Status |
+|---|---|
+| Windows | Supported |
+| Linux | Supported |
+| macOS | Supported |
+
+### Requirements
+
+- Node.js 18+
+- Codex CLI or Claude Code
+- Native subagent capabilities for multi-agent workflows
+
+### Cross-platform design
+
+TAC uses:
+
+- Node.js ES modules
+- `node:fs` for filesystem operations
+- `node:path` for platform-independent paths
+- `node:process` for process information
+- `node:url` for module-relative paths
+
+TAC does not require PowerShell, Bash, or a platform-specific shell for its runtime.
+
+### Development tests
+
+Run:
+
+```bash
+npm run build
+npm test
+```
+
+GitHub Actions validates builds and smoke tests on Windows, Linux, and macOS.
+
+
 ## Verification status
 
 Run `npm test` to validate the source registry and generated packages. A live end-to-end run still requires testing inside the installed Claude Code and Codex versions, including named subagent discovery, parallel dispatch, permissions, and the complete 5/4/6 roster. Do not claim a live 15-agent run until that test has actually been performed.
