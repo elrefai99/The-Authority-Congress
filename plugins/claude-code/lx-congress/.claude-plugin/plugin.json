@@ -1,0 +1,9 @@
+{
+  "name": "lx-congress",
+  "displayName": "LX Congress",
+  "description": "Multi-agent software engineering governance: Congress proposes, Shoura reviews, The Authority executes, and the President decides.",
+  "version": "1.0.0",
+  "author": {
+    "name": "Mohammed Elrefai"
+  }
+}

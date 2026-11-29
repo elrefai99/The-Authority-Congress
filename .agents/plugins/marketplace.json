@@ -1,0 +1,20 @@
+{
+  "name": "lx-congress",
+  "interface": {
+    "displayName": "LX Congress"
+  },
+  "plugins": [
+    {
+      "name": "lx-congress",
+      "source": {
+        "source": "local",
+        "path": "./plugins/codex/lx-congress"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Development"
+    }
+  ]
+}

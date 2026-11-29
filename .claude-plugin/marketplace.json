@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
+  "name": "lx-congress",
+  "owner": {
+    "name": "Mohammed Elrefai"
+  },
+  "metadata": {
+    "description": "LX Congress plugins for Claude Code and Codex CLI.",
+    "version": "1.0.0"
+  },
+  "plugins": [
+    {
+      "name": "lx-congress",
+      "source": "./plugins/claude-code/lx-congress",
+      "description": "Multi-agent software engineering governance with a President, Congress, Shoura Council, and The Authority.",
+      "version": "1.0.0",
+      "category": "Development",
+      "tags": [
+        "multi-agent",
+        "engineering",
+        "governance",
+        "planning",
+        "code-review"
+      ]
+    }
+  ]
+}
