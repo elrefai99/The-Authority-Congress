@@ -1,0 +1,44 @@
+# Dispatch protocol: what the orchestrator sends each agent
+
+Every agent task message is short and structured. Never paste proposal text, other agents' findings or conversation history; pass paths. `RP` below means `.lx-congress/records/proposals/<ID>`.
+
+In file paths `<agent>` is the role id without the `lx-` prefix (for example `software-architect.md`); `lx.mjs check` and `lx.mjs tally` look for exactly those names. Developer files are named by task ID.
+
+Common fields: `MODE`, `PROPOSAL_ID`, `OUTPUT_FILE`, `INPUTS` (paths), `FOCUS` (one or two lines). The agent's own prompt defines its role and output contract.
+
+## Congress
+| Step | Agents (parallel) | MODE | INPUTS | OUTPUT_FILE |
+|---|---|---|---|---|
+| Round A | panel | ANALYZE | `RP/proposal-v<N>.md` or `RP/idea.md` for v1 | `RP/congress/round-<RR>/analysis/<agent>.md` |
+| Round B | panel | CHALLENGE | every Round A file of the *other* agents, by path | `.../challenge/<agent>.md` |
+| Revision | panel | REVISE | `RP/shoura/review-<RR>.md` objections for the agent's domain, changed sections, current plan path | `.../revise/<agent>.md` |
+| Vote | panel | VOTE | consolidated plan path | `.../vote/<agent>.md` |
+
+The orchestrator (not an agent) consolidates Round A and B into `proposal-v<N>.md` from `templates/proposal.md`, mapping every finding ID in the disposition table.
+
+## Shoura
+| Step | Agents (parallel) | MODE | INPUTS | OUTPUT_FILE |
+|---|---|---|---|---|
+| Review | panel | REVIEW | plan path only | `RP/shoura/review-<RR>/<agent>.md` |
+| After revision | affected reviewers + security-reviewer | RE-REVIEW | new plan path, prior review file path, the reviewer's objection IDs, revision report path | same pattern |
+
+## Authority
+| Step | Agent | MODE | INPUTS | OUTPUT_FILE |
+|---|---|---|---|---|
+| Plan | authority-manager | PLAN | approved plan path, repo | `RP/authority/execution-plan-draft.md` and `RP/authority/ownership.json` |
+| Develop | exactly 4 separate developer instances in full workflow (parallel when ownership is disjoint) | n/a | one distinct task each, `RP/authority/ownership.json` row, plan path, execution plan path | `RP/authority/tasks/<TASK-ID>.md` |
+| Integrate | authority-manager | INTEGRATION_REVIEW | developer report paths | `RP/authority/integration-<NN>.md` |
+| QA | qa-engineer | n/a | plan path, acceptance criteria, developer report paths, `LOG_DIR=RP/authority/qa/logs-<NN>` | `RP/authority/qa/qa-<NN>.md` |
+| Fix | developer (per defect owner) | n/a | defect lines, task ownership | `RP/authority/tasks/<TASK-ID>-fix-<NN>.md` |
+| Final review | authority-manager | FINAL_REVIEW | final diff scope, QA file | `RP/authority/final-review.md` |
+| Delivery | authority-manager | DELIVERY_REPORT | progress, QA, review paths, template path | `RP/authority/delivery-draft.md` |
+
+Draft files written by agents are inputs. The stamped, numbered reports (`lx.mjs report`) are what the orchestrator writes from them so timestamps and numbering are real.
+
+## After each fan-out
+1. Wait for every dispatched agent to report back; do nothing dependent meanwhile.
+2. `lx.mjs check --dir <dir> --expect <agents> --decision <values>` (add `--qa` for QA). A missing or invalid file means that agent did not complete: record it, retry once, then escalate to the President.
+3. For votes run `lx.mjs tally`.
+4. Write the stamped report, then transition the state.
+
+In the full workflow, The Authority always has six instances: one Manager, four separately spawned Developers, and one independent QA Engineer.
