@@ -17,7 +17,7 @@ export function build({ coreDir, adapterDir, outDir }) {
   const contract = fs.readFileSync(path.join(coreDir, 'shared', 'output-contract.md'), 'utf8').trim();
   const roster = fs.readFileSync(path.join(coreDir, 'shared', 'agent-roster.md'), 'utf8');
   fs.mkdirSync(path.join(pluginRoot, '.codex-plugin'), { recursive: true });
-  fs.mkdirSync(path.join(pluginRoot, 'skills', 'lx-congress'), { recursive: true });
+  fs.mkdirSync(path.join(pluginRoot, 'skills'), { recursive: true });
   fs.mkdirSync(path.join(pluginRoot, 'references'), { recursive: true });
   fs.mkdirSync(path.join(pluginRoot, 'templates'), { recursive: true });
   fs.mkdirSync(path.join(pluginRoot, 'scripts'), { recursive: true });
@@ -29,7 +29,7 @@ export function build({ coreDir, adapterDir, outDir }) {
     skills: './skills/'
   };
   fs.writeFileSync(path.join(pluginRoot, '.codex-plugin', 'plugin.json'), JSON.stringify(manifest, null, 2) + '\n');
-  fs.copyFileSync(path.join(adapterDir, 'skills', 'lx-congress', 'SKILL.md'), path.join(pluginRoot, 'skills', 'lx-congress', 'SKILL.md'));
+  for (const skill of fs.readdirSync(path.join(adapterDir, 'skills'))) copyDir(path.join(adapterDir, 'skills', skill), path.join(pluginRoot, 'skills', skill));
   fs.writeFileSync(path.join(pluginRoot, 'references', 'agent-roster.md'), roster);
   for (const f of fs.readdirSync(path.join(coreDir, 'workflow'))) fs.copyFileSync(path.join(coreDir, 'workflow', f), path.join(pluginRoot, 'references', f));
   for (const f of fs.readdirSync(path.join(coreDir, 'templates'))) fs.copyFileSync(path.join(coreDir, 'templates', f), path.join(pluginRoot, 'templates', f));
@@ -51,7 +51,7 @@ export function build({ coreDir, adapterDir, outDir }) {
     '# LX Congress for Codex', '',
     'This package includes the Codex skill. Install the project-scoped named agents and runtime with the repository installer before using the complete 5/4/6 workflow.', '',
     '```powershell', '.\scripts\install-codex.ps1 -TargetPath .', '```', '',
-    'Then start Codex in the target project and invoke `$lx-congress`.', '',
+    'Then start Codex in the target project and invoke `$tac`. `$lx-congress` remains as a backward-compatible alias. Direct advisory commands: `$tac-congress`, `$tac-shoura`, `$tac-authority`; explicit Presidential override: `$tac-veto`.', '',
     'The plugin manifest registers the skill; the installer places the 12 custom agent definitions under `.codex/agents/` because Codex discovers project-scoped custom agents there.', '',
     'Full workflow: 5 Congress + 4 Shoura + 6 The Authority = 15 subagent instances. Peak concurrent subagents: 6.', ''
   ].join('\n'));

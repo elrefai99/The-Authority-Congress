@@ -10,7 +10,7 @@ export function build({ coreDir, adapterDir, outDir }) {
   const reg = JSON.parse(fs.readFileSync(path.join(coreDir, 'roles.json'), 'utf8'));
   const contract = fs.readFileSync(path.join(coreDir, 'shared', 'output-contract.md'), 'utf8').trim();
 
-  for (const dir of ['.claude-plugin', 'agents', 'skills/run', 'references', 'templates', 'scripts']) {
+  for (const dir of ['.claude-plugin', 'agents', 'skills/run', 'skills/tac', 'skills/tac-congress', 'skills/tac-shoura', 'skills/tac-authority', 'skills/tac-veto', 'references', 'templates', 'scripts']) {
     fs.mkdirSync(path.join(pluginRoot, dir), { recursive: true });
   }
 
@@ -31,12 +31,26 @@ export function build({ coreDir, adapterDir, outDir }) {
     '# or: claude --plugin-dir ./dist/claude-code/lx-congress  # from the source repository',
     '```', '',
     '## Invoke', '',
-    '- `/lx-congress:run init` — initialize the current project after reviewing the proposed write.',
-    '- `/lx-congress:run <idea>` — start a proposal.',
-    '- `/lx-congress:run status [ID]` — inspect workflow state.', '',
+    '- `/lx-congress:tac <idea>` — primary full workflow.',
+    '- `/lx-congress:run <idea>` — backward-compatible full workflow alias.',
+    '- `/lx-congress:tac-congress` — advisory Congress consultation only.',
+    '- `/lx-congress:tac-shoura` — advisory Shoura consultation only.',
+    '- `/lx-congress:tac-authority` — consult Authority Manager only.',
+    '- `/lx-congress:tac-veto <ID> ...` — explicit Presidential override.', '',
     'The plugin installs its own skill and namespaced agents. Project records are stored under `.lx-congress/`.', ''
   ].join('\n'));
-  fs.copyFileSync(path.join(adapterDir, 'SKILL.md'), path.join(pluginRoot, 'skills', 'run', 'SKILL.md'));
+  const mainSkill = fs.readFileSync(path.join(adapterDir, 'SKILL.md'), 'utf8');
+  fs.writeFileSync(path.join(pluginRoot, 'skills', 'run', 'SKILL.md'), mainSkill);
+  fs.writeFileSync(path.join(pluginRoot, 'skills', 'tac', 'SKILL.md'), mainSkill.replace('name: lx-congress', 'name: tac', 1).replace('# LX Congress', '# TAC — The Authority Congress', 1));
+  const directSkills = {
+    'tac-congress': ['Congress consultation', 'Consult the five Congress agents only: lx-product-analyst, lx-software-architect, lx-senior-engineer, lx-security-reliability, and lx-devils-advocate. Return independent opinions and synthesize them. Advisory only: no proposal, formal round, vote, tally, state transition, Shoura, Authority, or implementation.'],
+    'tac-shoura': ['Shoura consultation', 'Consult the four Shoura agents only: lx-architecture-reviewer, lx-code-quality-reviewer, lx-security-reviewer, and lx-feasibility-reviewer. Return findings and blockers. Advisory only: no formal round, vote, tally, state transition, Congress, Authority, or implementation.'],
+    'tac-authority': ['Authority Manager consultation', 'Consult only lx-authority-manager for execution strategy, task decomposition, ownership, risks, and sequencing. Advisory only: do not spawn Developers or QA, edit files, implement, or change workflow state.'],
+    'tac-veto': ['Presidential veto', 'Only on explicit Presidential instruction, run: node "${CLAUDE_PLUGIN_ROOT}/scripts/lx.mjs" override <ID> --stage "..." --original "..." --instruction "..." --to <STATE> [--reason "..."] [--next "..."]. Never guess missing required values. The runtime appends the Presidential decision and history.']
+  };
+  for (const [name, [title, body]] of Object.entries(directSkills)) {
+    fs.writeFileSync(path.join(pluginRoot, 'skills', name, 'SKILL.md'), `---\nname: ${name}\ndescription: ${title}.\n---\n\n# ${title}\n\n${body}\n`);
+  }
 
   for (const f of fs.readdirSync(path.join(coreDir, 'workflow'))) fs.copyFileSync(path.join(coreDir, 'workflow', f), path.join(pluginRoot, 'references', f));
   for (const f of fs.readdirSync(path.join(coreDir, 'templates'))) fs.copyFileSync(path.join(coreDir, 'templates', f), path.join(pluginRoot, 'templates', f));
