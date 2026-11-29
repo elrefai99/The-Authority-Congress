@@ -11,8 +11,11 @@ claude --plugin-dir ./lx-congress  # when extracted from the plugin ZIP
 
 ## Invoke
 
-- `/lx-congress:run init` — initialize the current project after reviewing the proposed write.
-- `/lx-congress:run <idea>` — start a proposal.
-- `/lx-congress:run status [ID]` — inspect workflow state.
+- `/lx-congress:tac <idea>` — primary full workflow.
+- `/lx-congress:run <idea>` — backward-compatible full workflow alias.
+- `/lx-congress:tac-congress` — advisory Congress consultation only.
+- `/lx-congress:tac-shoura` — advisory Shoura consultation only.
+- `/lx-congress:tac-authority` — consult Authority Manager only.
+- `/lx-congress:tac-veto <ID> ...` — explicit Presidential override.
 
 The plugin installs its own skill and namespaced agents. Project records are stored under `.lx-congress/`.

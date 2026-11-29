@@ -6,7 +6,7 @@ This package includes the Codex skill. Install the project-scoped named agents a
 .scriptsinstall-codex.ps1 -TargetPath .
 ```
 
-Then start Codex in the target project and invoke `$lx-congress`.
+Then start Codex in the target project and invoke `$tac`. `$lx-congress` remains as a backward-compatible alias. Direct advisory commands: `$tac-congress`, `$tac-shoura`, `$tac-authority`; explicit Presidential override: `$tac-veto`.
 
 The plugin manifest registers the skill; the installer places the 12 custom agent definitions under `.codex/agents/` because Codex discovers project-scoped custom agents there.
 
