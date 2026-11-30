@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const coreDir = path.join(here, 'core');
+const version = JSON.parse(fs.readFileSync(path.join(here, 'package.json'), 'utf8')).version;
 const argv = process.argv.slice(2);
 const ti = argv.indexOf('--target');
 const available = fs.readdirSync(path.join(here, 'adapters')).filter((n) => fs.existsSync(path.join(here, 'adapters', n, 'adapter.mjs')));
@@ -26,6 +27,11 @@ for (const t of targets) {
   const mod = await import(pathToFileURL(path.join(here, 'adapters', t, 'adapter.mjs')).href);
   const outDir = path.join(here, 'dist', t);
   fs.rmSync(outDir, { recursive: true, force: true }); // only our own generated output
-  const res = mod.build({ coreDir, adapterDir: path.join(here, 'adapters', t), outDir });
+  const res = mod.build({ coreDir, adapterDir: path.join(here, 'adapters', t), outDir, version });
+  if (t === 'codex') {
+    const marketplacePackage = path.join(here, 'plugins', 'codex', 'lx-congress');
+    fs.rmSync(marketplacePackage, { recursive: true, force: true });
+    fs.cpSync(res.pluginRoot, marketplacePackage, { recursive: true });
+  }
   console.log(`built ${t}: ${res.agents} agents -> ${path.relative(here, res.pluginRoot)}`);
 }

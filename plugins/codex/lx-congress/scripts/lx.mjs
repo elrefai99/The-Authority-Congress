@@ -32,7 +32,7 @@ function findRoot() {
   if (process.env.CLAUDE_PROJECT_DIR) return path.resolve(process.env.CLAUDE_PROJECT_DIR);
   let dir = process.cwd();
   for (;;) {
-    if (fs.existsSync(path.join(dir, '.lx-congress')) || fs.existsSync(path.join(dir, '.git'))) return dir;
+    if (fs.existsSync(path.join(dir, '.git'))) return dir;
     const up = path.dirname(dir);
     if (up === dir) return process.cwd();
     dir = up;

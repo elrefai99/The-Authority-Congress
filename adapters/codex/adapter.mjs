@@ -1,4 +1,3 @@
-// Codex adapter: generates a Codex-compatible plugin plus project agent templates.
 import fs from 'node:fs';
 import path from 'node:path';
 export const target = 'codex';
@@ -6,54 +5,64 @@ export const target = 'codex';
 function copyDir(src, dst) {
   fs.mkdirSync(dst, { recursive: true });
   for (const ent of fs.readdirSync(src, { withFileTypes: true })) {
-    const a = path.join(src, ent.name), b = path.join(dst, ent.name);
-    if (ent.isDirectory()) copyDir(a, b); else fs.copyFileSync(a, b);
+    const from = path.join(src, ent.name), to = path.join(dst, ent.name);
+    if (ent.isDirectory()) copyDir(from, to); else fs.copyFileSync(from, to);
   }
 }
 
-export function build({ coreDir, adapterDir, outDir }) {
+export function build({ coreDir, adapterDir, outDir, version }) {
   const pluginRoot = path.join(outDir, 'lx-congress');
-  const reg = JSON.parse(fs.readFileSync(path.join(coreDir, 'roles.json'), 'utf8'));
+  const registry = JSON.parse(fs.readFileSync(path.join(coreDir, 'roles.json'), 'utf8'));
   const contract = fs.readFileSync(path.join(coreDir, 'shared', 'output-contract.md'), 'utf8').trim();
-  const roster = fs.readFileSync(path.join(coreDir, 'shared', 'agent-roster.md'), 'utf8');
+  const manifest = {
+    $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
+    name: 'lx-congress',
+    version,
+    description: 'Multi-agent engineering governance: Congress proposes, Shoura reviews, The Authority executes, and the President decides.',
+    author: { name: 'Mohammed Elrefai' },
+    repository: 'https://github.com/OWNER/REPO',
+    license: 'MIT',
+    keywords: ['codex', 'multi-agent', 'software-engineering', 'governance'],
+  };
   fs.mkdirSync(path.join(pluginRoot, '.codex-plugin'), { recursive: true });
   fs.mkdirSync(path.join(pluginRoot, 'skills'), { recursive: true });
   fs.mkdirSync(path.join(pluginRoot, 'references'), { recursive: true });
   fs.mkdirSync(path.join(pluginRoot, 'templates'), { recursive: true });
   fs.mkdirSync(path.join(pluginRoot, 'scripts'), { recursive: true });
-  fs.mkdirSync(path.join(pluginRoot, 'codex-agents'), { recursive: true });
+  fs.mkdirSync(path.join(pluginRoot, 'agents'), { recursive: true });
+  fs.writeFileSync(path.join(pluginRoot, 'plugin.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+  fs.writeFileSync(path.join(pluginRoot, '.codex-plugin', 'plugin.json'), `${JSON.stringify({
+    name: manifest.name,
+    version,
+    description: manifest.description,
+    skills: './skills/',
+  }, null, 2)}\n`);
 
-  const manifest = {
-    name: 'lx-congress', version: '1.0.0',
-    description: 'Multi-agent engineering governance: Congress proposes, Shoura reviews, The Authority executes, and the President decides.',
-    skills: './skills/'
-  };
-  fs.writeFileSync(path.join(pluginRoot, '.codex-plugin', 'plugin.json'), JSON.stringify(manifest, null, 2) + '\n');
-  for (const skill of fs.readdirSync(path.join(adapterDir, 'skills'))) copyDir(path.join(adapterDir, 'skills', skill), path.join(pluginRoot, 'skills', skill));
-  fs.writeFileSync(path.join(pluginRoot, 'references', 'agent-roster.md'), roster);
-  for (const f of fs.readdirSync(path.join(coreDir, 'workflow'))) fs.copyFileSync(path.join(coreDir, 'workflow', f), path.join(pluginRoot, 'references', f));
-  for (const f of fs.readdirSync(path.join(coreDir, 'templates'))) fs.copyFileSync(path.join(coreDir, 'templates', f), path.join(pluginRoot, 'templates', f));
-  for (const f of ['lx.mjs', 'guard.mjs']) fs.copyFileSync(path.join(coreDir, 'runtime', f), path.join(pluginRoot, 'scripts', f));
-
-  for (const role of reg.roles) {
-    const body = fs.readFileSync(path.join(coreDir, 'roles', `${role.id}.md`), 'utf8').trim();
-    const instructions = `${body}\n\n${contract}\n\n${role.authority === 'congress' ? 'You are a Congress member. Analyze and vote independently.' : role.authority === 'shoura' ? 'You are a Shoura reviewer. Review independently and identify blockers.' : role.id === 'authority-manager' ? 'You are the Authority Manager. Coordinate exactly four separate Developer instances in the full workflow and one independent QA Engineer.' : role.id === 'developer' ? 'You are one of four separate Developer instances in the full workflow. Implement only your assigned, non-overlapping workstream.' : 'You are the independent QA Engineer. Run real tests and record evidence.'}`;
-    const toml = [
-      `name = ${JSON.stringify(`lx-${role.id}`)}`,
-      `description = ${JSON.stringify(role.description)}`,
-      `developer_instructions = ${JSON.stringify(instructions)}`,
-      ''
-    ].join('\n');
-    fs.writeFileSync(path.join(pluginRoot, 'codex-agents', `${role.id}.toml`), toml);
+  for (const skill of fs.readdirSync(path.join(adapterDir, 'skills'))) {
+    copyDir(path.join(adapterDir, 'skills', skill), path.join(pluginRoot, 'skills', skill));
   }
-
+  fs.copyFileSync(path.join(coreDir, 'shared', 'agent-roster.md'), path.join(pluginRoot, 'references', 'agent-roster.md'));
+  for (const folder of ['workflow']) {
+    for (const file of fs.readdirSync(path.join(coreDir, folder))) {
+      fs.copyFileSync(path.join(coreDir, folder, file), path.join(pluginRoot, 'references', file));
+    }
+  }
+  for (const file of fs.readdirSync(path.join(coreDir, 'templates'))) {
+    fs.copyFileSync(path.join(coreDir, 'templates', file), path.join(pluginRoot, 'templates', file));
+  }
+  for (const file of fs.readdirSync(path.join(coreDir, 'runtime'))) {
+    fs.copyFileSync(path.join(coreDir, 'runtime', file), path.join(pluginRoot, 'scripts', file));
+  }
+  for (const role of registry.roles) {
+    const source = fs.readFileSync(path.join(coreDir, 'roles', `${role.id}.md`), 'utf8').trim();
+    fs.writeFileSync(path.join(pluginRoot, 'agents', `${role.id}.md`), `${source}\n\n${contract}\n`);
+  }
   fs.writeFileSync(path.join(pluginRoot, 'README.md'), [
-    '# LX Congress for Codex', '',
-    'This package includes the Codex skill. Install the project-scoped named agents and runtime with the repository installer before using the complete 5/4/6 workflow.', '',
-    '```powershell', '.\scripts\install-codex.ps1 -TargetPath .', '```', '',
-    'Then start Codex in the target project and invoke `$tac`. `$lx-congress` remains as a backward-compatible alias. Direct advisory commands: `$tac-congress`, `$tac-shoura`, `$tac-authority`; explicit Presidential override: `$tac-veto`.', '',
-    'The plugin manifest registers the skill; the installer places the 12 custom agent definitions under `.codex/agents/` because Codex discovers project-scoped custom agents there.', '',
-    'Full workflow: 5 Congress + 4 Shoura + 6 The Authority = 15 subagent instances. Peak concurrent subagents: 6.', ''
+    '# TAC for Codex', '',
+    'Install this plugin from the LX Congress marketplace. TAC bundles its skills, role prompts, governance references, templates, and runtime. It does not require project-local agent or skill installation.', '',
+    'Upgrade from the legacy project installer by removing only TAC-managed project files, then refresh the marketplace and install LX Congress from `/plugins`. Leave `.lx-congress/records/` in place to preserve prior decisions.', '',
+    'Full workflow: 5 Congress + 4 Shoura + 6 The Authority = 15 role instances. Approval thresholds remain 3/5 and 3/4. The President retains final authority and veto.', '',
+    'See the repository README for platform-specific legacy cleanup commands.', '',
   ].join('\n'));
-  return { pluginRoot, agents: reg.roles.length };
+  return { pluginRoot, agents: registry.roles.length };
 }

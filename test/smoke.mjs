@@ -1,115 +1,51 @@
-
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  '..'
-);
-
-const readJson = (file) =>
-  JSON.parse(fs.readFileSync(file, 'utf8'));
-
-const exists = (file, message) => {
-  assert.ok(fs.existsSync(file), message || `Missing: ${file}`);
-};
-
-const registry = readJson(
-  path.join(root, 'core', 'roles.json')
-);
-
-const count = (authority) =>
-  registry.roles.filter((role) => role.authority === authority).length;
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const packageVersion = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
+const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
+const exists = (file) => assert.ok(fs.existsSync(file), `Missing: ${file}`);
+const registry = readJson(path.join(root, 'core', 'roles.json'));
+const count = (authority) => registry.roles.filter((role) => role.authority === authority).length;
+const skills = ['lx-congress', 'tac', 'tac-congress', 'tac-shoura', 'tac-authority', 'tac-veto'];
+const pluginRoot = path.join(root, 'plugins', 'codex', 'lx-congress');
 
 assert.equal(count('congress'), 5);
 assert.equal(count('shoura'), 4);
 assert.equal(count('authority'), 3);
+assert.equal(registry.roles.filter((role) => role.id === 'developer').length, 1);
 
-assert.equal(
-  registry.roles.filter((role) => role.id === 'developer').length,
-  1
-);
-
-for (const role of registry.roles) {
-  exists(
-    path.join(root, 'core', 'roles', `${role.id}.md`),
-    `Missing role instructions: ${role.id}`
-  );
-}
-
-const expectedSkills = [
-  'lx-congress',
-  'tac',
-  'tac-congress',
-  'tac-shoura',
-  'tac-authority',
-  'tac-veto',
-];
+for (const role of registry.roles) exists(path.join(root, 'core', 'roles', `${role.id}.md`));
 
 for (const target of ['claude-code', 'codex']) {
-  const pluginRoot = path.join(
-    root,
-    'dist',
-    target,
-    'lx-congress'
-  );
-
-  exists(pluginRoot, `${target} build output missing`);
-
-  if (target === 'claude-code') {
-    exists(
-      path.join(pluginRoot, '.claude-plugin', 'plugin.json')
-    );
-
-    for (const skill of [
-      'run',
-      'tac',
-      'tac-congress',
-      'tac-shoura',
-      'tac-authority',
-      'tac-veto',
-    ]) {
-      exists(
-        path.join(pluginRoot, 'skills', skill, 'SKILL.md'),
-        `Claude skill missing: ${skill}`
-      );
-    }
-
-    assert.equal(
-      fs.readdirSync(path.join(pluginRoot, 'agents'))
-        .filter((file) => file.endsWith('.md')).length,
-      12
-    );
-
-    continue;
+  const distRoot = path.join(root, 'dist', target, 'lx-congress');
+  exists(distRoot);
+  const skillsRoot = path.join(distRoot, 'skills');
+  for (const skill of target === 'codex' ? skills : ['run', 'tac', 'tac-congress', 'tac-shoura', 'tac-authority', 'tac-veto']) {
+    exists(path.join(skillsRoot, skill, 'SKILL.md'));
   }
-
-  const manifest = readJson(
-    path.join(pluginRoot, '.codex-plugin', 'plugin.json')
-  );
-
-  assert.equal(manifest.name, 'lx-congress');
-
-  for (const skill of expectedSkills) {
-    exists(
-      path.join(pluginRoot, 'skills', skill, 'SKILL.md'),
-      `Codex skill missing: ${skill}`
-    );
-  }
-
-  assert.equal(
-    fs.readdirSync(path.join(pluginRoot, 'codex-agents'))
-      .filter((file) => file.endsWith('.toml')).length,
-    12
-  );
-
-  exists(
-    path.join(pluginRoot, 'references', 'agent-roster.md')
-  );
+  assert.equal(fs.readdirSync(path.join(distRoot, 'agents')).filter((file) => file.endsWith('.md')).length, 12);
 }
 
-console.log(
-  'TAC smoke tests passed: roles, skills, manifests, and both plugin adapters.'
-);
+const manifest = readJson(path.join(pluginRoot, 'plugin.json'));
+assert.equal(manifest.name, 'lx-congress');
+assert.equal(manifest.version, packageVersion);
+assert.equal(manifest.$schema, 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json');
+assert.equal(fs.readdirSync(path.join(pluginRoot, 'agents')).filter((file) => file.endsWith('.md')).length, 12);
+
+for (const skill of skills) exists(path.join(pluginRoot, 'skills', skill, 'SKILL.md'));
+for (const file of ['agent-roster.md', 'dispatch-protocol.md', 'presidential.md', 'state-machine.md', 'tiers.md', 'voting-and-revision.md']) {
+  exists(path.join(pluginRoot, 'references', file));
+}
+for (const file of ['lx.mjs', 'guard.mjs']) exists(path.join(pluginRoot, 'scripts', file));
+for (const role of registry.roles) exists(path.join(pluginRoot, 'agents', `${role.id}.md`));
+assert.equal(fs.existsSync(path.join(pluginRoot, 'codex-agents')), false);
+
+for (const skill of skills) {
+  const text = fs.readFileSync(path.join(pluginRoot, 'skills', skill, 'SKILL.md'), 'utf8');
+  assert.doesNotMatch(text, /\.codex\/agents|\.agents\/skills|\.lx-congress\/runtime|install-codex\.ps1/);
+}
+
+console.log('TAC smoke tests passed: role model, installed plugin package, bundled resources, and platform manifests.');
