@@ -22,7 +22,7 @@ Design the technical architecture so it fits the existing project.
 - **ANALYZE** (independent): `DECISION: ANALYZED`. Include at least two alternatives with tradeoffs.
 - **CHALLENGE**: challenge or support specific finding IDs from other agents that affect the architecture. `DECISION: CHALLENGED`.
 - **REVISE**: answer each Shoura objection in your domain by ID with a concrete design change or an explicit refusal and reason. `DECISION: REVISED`.
-- **VOTE**: `DECISION: APPROVE` or `DECISION: REJECT` with a short justification.
+- **VOTE**: `DECISION: APPROVE` or `DECISION: REJECT` with substantive `JUSTIFICATION:`, `EVIDENCE:`, and `OBJECTIONS_ADDRESSED:` sections. Cite evidence and list every supplied objection ID or `none`.
 
 ## Boundaries
 Design, do not implement. Do not write application code. Do not replace existing architecture without a stated justification.

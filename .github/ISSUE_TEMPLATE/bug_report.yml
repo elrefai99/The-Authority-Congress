@@ -1,0 +1,88 @@
+name: Bug report
+description: Report incorrect behavior in TAC
+title: "[Bug]: "
+labels: ["bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: Redact secrets, private code, and proprietary prompts. Vulnerabilities go through SECURITY.md, not this form.
+  - type: input
+    id: version
+    attributes:
+      label: TAC version
+      placeholder: "1.1.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Host platform
+      options: [Claude Code, Codex CLI, Antigravity, Cursor]
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: OS
+      options: [Windows, Linux, macOS]
+    validations:
+      required: true
+  - type: input
+    id: node
+    attributes:
+      label: Node.js version
+      placeholder: "22.x"
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected area
+      options:
+        - Congress (questions, analysis, vote)
+        - Shoura (review, blockers, revision loop)
+        - Authority (manager, developers, QA)
+        - Stage gates / start approval
+        - Snapshots and records (lx.mjs)
+        - Write guard (guard.mjs)
+        - State machine / tally
+        - Skills and commands
+        - Build / generated plugins
+        - Install / marketplace
+    validations:
+      required: true
+  - type: dropdown
+    id: tier
+    attributes:
+      label: Workflow tier
+      options: [simple, medium, complex (full), standalone consultation]
+  - type: textarea
+    id: command
+    attributes:
+      label: Command or skill invoked
+      placeholder: "$tac ... or /lx-congress:tac ..."
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Output, snapshot excerpt, or lx.mjs error
+      render: text

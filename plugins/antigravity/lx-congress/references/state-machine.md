@@ -1,6 +1,6 @@
 # Workflow state machine
 
-For read-only in-memory work, track proposal version, workflow state, votes, and decisions in the conversation. Do not run state or override commands, create project files, or pause because records are unavailable. Persist state only after explicit Presidential authorization for file creation.
+For read-only in-memory work, track proposal version, workflow state, votes, and decisions in the conversation. Do not run state or override commands, create project files, or pause because records are unavailable. Persistent state and snapshots require explicit Presidential authorization for file creation. A `start` reply authorizes only the pending stage handoff.
 
 Persistent mode stores state in `.lx-congress/records/proposals/<ID>/state.json`. At the end of every stage, run `lx.mjs snapshot <ID> --next <STATE>` before asking to advance when the next state is known. This writes an immutable `states/*.md` snapshot for the current stage and prints its full Markdown. The snapshot carries the UUIDv7 task ID, ended state, full plan, dispatch records, agent prompts and reports, questions and answers, and vote records. A later state transition reuses that snapshot rather than making a duplicate. Transitions without a prior stage snapshot still create one.
 
@@ -27,3 +27,5 @@ Simple tier only: `DRAFT -> AUTHORITY` is allowed (lightweight workflow confirme
 Everything else (skipping Congress or Shoura, authorizing the Authority directly, restarting a stage, approving a rejected proposal, rejecting an approved one) is a `PRESIDENTIAL_OVERRIDE`: use `lx.mjs override`, which records it in `presidential/decisions.md` and logs the path through `PRESIDENTIAL_OVERRIDE` to the target state.
 
 `COMPLETED` is reached only after the President answers ACCEPT.
+
+Runtime transitions enforce decision integrity: Congress and Shoura can advance only from a complete passing tally; rejection or revision requires a complete non-passing tally. `QA_VALIDATION` can advance only from a recorded QA result matching the target state. Record persistent QA results with `lx.mjs check <qa-report> --qa --id <ID>`. `COMPLETED` requires `--acceptance ACCEPT` after the President accepts delivery. Presidential override remains the explicit bypass and is recorded separately.

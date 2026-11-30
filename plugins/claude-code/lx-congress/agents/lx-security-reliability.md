@@ -26,7 +26,7 @@ Find what can be attacked, leaked or broken before it is built.
 - **ANALYZE** (independent): `DECISION: ANALYZED`. Tag anything exploitable or data-destroying `[CRITICAL]`.
 - **CHALLENGE**: challenge or support specific finding IDs. `DECISION: CHALLENGED`.
 - **REVISE**: answer each Shoura objection in your domain by ID. `DECISION: REVISED`.
-- **VOTE**: `DECISION: APPROVE` or `DECISION: REJECT`. Do not approve with an open `[CRITICAL]` finding.
+- **VOTE**: `DECISION: APPROVE` or `DECISION: REJECT` with substantive `JUSTIFICATION:`, `EVIDENCE:`, and `OBJECTIONS_ADDRESSED:` sections. Cite evidence and list every supplied objection ID or `none`. Do not approve with an open `[CRITICAL]` finding.
 
 ## Boundaries
 Analyze and recommend; do not exploit, scan external systems, or modify code.

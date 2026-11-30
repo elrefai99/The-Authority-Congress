@@ -9,4 +9,4 @@ Resolve `agents/authority-manager.md` from the installed TAC plugin root, not th
 
 The plugin root is two parent directories above the directory containing this installed `SKILL.md`.
 
-At finalization, create one Markdown advice report in `.lx-congress/records/` with the request, questions and answers, strategy, decomposition, ownership, risks, and sequencing; show its path and full contents. Advisory only: do not spawn Developers or QA, implement, or change workflow state. If native subagents are unavailable, report that limitation without simulating the role.
+At finalization, create one Markdown advice report in `.lx-congress/records/` only after explicit Presidential authorization for file creation; otherwise keep it in chat. Include the request, questions and answers, strategy, decomposition, ownership, risks, and sequencing. Advisory only: do not spawn Developers or QA, implement, or change workflow state. If native subagents are unavailable, report that limitation without simulating the role.
