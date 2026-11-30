@@ -101,7 +101,7 @@ Build outputs are generated under `dist/`. The marketplace-ready plugin packages
 - A Shoura rejection or revision request returns to Congress; no direct jump to implementation.
 - The Authority is exactly six agents in the full workflow: one Manager, four separate Developers, and one independent QA Engineer.
 - The President hears all agents and retains final authority and explicit veto/override powers. Every override is recorded.
-- Every stage, vote, revision, QA result, and delivery decision has a timestamped Markdown record under `.lx-congress/records/proposals/<ID>/`.
+- Read-only audits keep proposals, findings, votes, reviews, and delivery summaries in the conversation without project files. Persistent timestamped records under `.lx-congress/records/proposals/<ID>/` require explicit authorization.
 - Records are append-only; old reports are never overwritten.
 - Tests and QA evidence must be real. No fabricated agent activity, votes, timestamps, or results.
 - Token efficiency is built in through task tiers, parallel independent work, focused context, and delta-only revisions.

@@ -55,12 +55,12 @@ export function build({ coreDir, adapterDir, outDir, version }) {
   }
   for (const role of registry.roles) {
     const source = fs.readFileSync(path.join(coreDir, 'roles', `${role.id}.md`), 'utf8').trim();
-    fs.writeFileSync(path.join(pluginRoot, 'agents', `${role.id}.md`), `${source}\n\n${contract}\n`);
+    fs.writeFileSync(path.join(pluginRoot, 'agents', `${role.id}.md`), `${source}\n\n${contract}\n\n## Codex file authorization\n\nOnly write files when the President explicitly authorizes file creation. This rule applies to every MODE and overrides the Output file, Reply, and Scope requirements above. Without authorization, do not create project files or require OUTPUT_FILE; return the role report in your response and continue when records are missing.\n\n## Codex in-memory mode\n\nWhen MODE is READ_ONLY, return the role report directly in your response using the same decision and findings structure. Do not create project files or require OUTPUT_FILE.\n`);
   }
   fs.writeFileSync(path.join(pluginRoot, 'README.md'), [
     '# TAC for Codex', '',
     'Install this plugin from the LX Congress marketplace. TAC bundles its skills, role prompts, governance references, templates, and runtime. It does not require project-local agent or skill installation.', '',
-    'Upgrade from the legacy project installer by removing only TAC-managed project files, then refresh the marketplace and install LX Congress from `/plugins`. Leave `.lx-congress/records/` in place to preserve prior decisions.', '',
+    'Read-only workflows stay in the conversation and do not create or require project-local records. For persistent reports, get explicit authorization before creating files.', '',
     'Full workflow: 5 Congress + 4 Shoura + 6 The Authority = 15 role instances. Approval thresholds remain 3/5 and 3/4. The President retains final authority and veto.', '',
     'See the repository README for platform-specific legacy cleanup commands.', '',
   ].join('\n'));

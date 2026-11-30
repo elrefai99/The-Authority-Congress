@@ -5,8 +5,6 @@ description: Request independent Shoura review without opening a formal workflow
 
 # Shoura consultation
 
-Resolve `agents/<role>.md` from the installed TAC plugin root, not the target repository. Dispatch separate native subagents with these bundled role prompts: `architecture-reviewer`, `code-quality-reviewer`, `security-reviewer`, and `feasibility-reviewer`.
+Resolve `agents/<role>.md` from the installed TAC plugin root, not the target repository. The plugin root is two parent directories above the directory containing this `SKILL.md`. Dispatch separate native subagents with these bundled role prompts: `architecture-reviewer`, `code-quality-reviewer`, `security-reviewer`, and `feasibility-reviewer`.
 
-The plugin root is two parent directories above the directory containing this installed `SKILL.md`.
-
-Return each reviewer's independent findings and blockers. Do not create records, vote, tally, change workflow state, call Congress or The Authority, or implement changes. If native subagents are unavailable, report that limitation without simulating roles.
+Keep the review in memory. Include the proposal and relevant context in each task; collect findings in each response. Return independent findings, decisions, and blockers. Do not create records or project files, tally, change workflow state, call Congress or The Authority, or implement changes. Do not pause because records are unavailable. If native subagents are unavailable, report that limitation without simulating roles.

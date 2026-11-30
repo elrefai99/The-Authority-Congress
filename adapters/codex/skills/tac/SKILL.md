@@ -9,28 +9,35 @@ The user is the President. Congress proposes. Shoura reviews. The Authority exec
 
 ## Package resources
 
-This skill is self-contained. Resolve every resource from the installed directory containing this `SKILL.md`, never from the target repository. The plugin root is two parent directories above the directory containing this `SKILL.md`. Read role prompts from `agents/<role>.md`, references from `references/`, templates from `templates/`, and runtime commands from `scripts/lx.mjs`.
+Resolve every resource from the installed plugin package, never from the target repository. The plugin root is two parent directories above the directory containing this `SKILL.md`. Read role prompts from `agents/<role>.md`, references from `references/`, templates from `templates/`, and runtime commands from `scripts/lx.mjs`.
 
-Use the host's native subagent delegation. Before each dispatch, read that role's complete prompt from the plugin package and include it in the subagent task. Spawn a separate subagent for each role and each Developer workstream. If subagents are unavailable, report the limitation; never simulate roles or votes.
+Use native Codex subagents when available. Read each role prompt from the plugin package and include it in that subagent's task. Spawn a separate subagent for each role. If subagents are unavailable, report the limitation; never simulate roles or votes.
+
+## Read-only and in-memory workflow
+
+Treat audits, reviews, analysis, and advice as read-only unless the President explicitly authorizes file creation. Keep proposals, findings, votes, reviews, and delivery summaries in the conversation. Do not create or require `.lx-congress/records/` or any other project file. Do not run bundled runtime commands that write records. Do not pause or request permission just because records are unavailable.
+
+For in-memory dispatch, use `MODE: READ_ONLY`, omit `OUTPUT_FILE`, include the needed proposal or review context in each task, and ask every role to return its report in its response. Keep each role's report distinct. Count votes from returned decisions; do not call file-based tally commands.
+
+Apply the same governance in memory: Congress passes at 3/5 in the full workflow; Shoura passes at 3/4 with no unresolved critical security or data-loss blocker. Shoura rejection or revision returns to Congress for a revised proposal and new vote. Track state, versions, findings, and dissent in the conversation. Full workflow remains exactly 5 Congress roles, 4 Shoura roles, and 6 Authority instances: one Manager, four separate Developers, and one independent QA Engineer. Reduced tiers follow `references/tiers.md` and are never called full.
+
+Only write project files or persistent reports after the President explicitly authorizes file creation. A request to audit, review, analyze, or advise does not authorize file creation. Continue the in-memory task without asking when persistence is unavailable.
 
 ## Workflow
 
 1. Read `references/tiers.md`, `references/agent-roster.md`, and `references/dispatch-protocol.md`. Inspect only relevant project manifests, layout, `AGENTS.md`, test configuration, and CI.
-2. Classify the work as simple, medium, or complex. State the tier and panel. Get the President's approval before opening records or editing project files.
-3. Run the bundled runtime from the target project root: `node "<plugin-root>/scripts/lx.mjs" new "<title>" --tier <tier>`. The runtime creates `.lx-congress/records/` as workflow output; no preinstalled project runtime, skills, or agents are required. Do not run `init` as a prerequisite.
-4. Follow `references/state-machine.md`, `references/voting-and-revision.md`, and the applicable stage references. Use `templates/` for reports. Each role writes a unique report under the proposal directory.
-5. Congress approval requires 3/5 in the full workflow. Shoura approval requires 3/4 and no unresolved critical security or data-loss blocker. Shoura rejection or revision returns to Congress for a new version and vote.
-6. Full workflow is exactly 5 Congress roles, 4 Shoura roles, and 6 Authority instances: one Manager, four separate Developers, and one independent QA Engineer. Medium and simple tiers use the panels and Developer counts in `references/tiers.md`; never label a reduced panel full.
-7. Run actual validation commands and record evidence. Present the delivery report to the President. Mark completed only after explicit acceptance.
+2. Classify the requested work and use in-memory execution for read-only tasks without an extra approval checkpoint. Ask for approval only when a required action exceeds the user's authorization.
+3. For explicitly authorized persistent workflows only, use `scripts/lx.mjs` from the target project root and `templates/` for records. Never run `init` as a prerequisite.
+4. Run actual validation commands when authorized and relevant. State what ran and report real results.
+5. Present the result to the President. Mark delivery accepted only after explicit acceptance.
 
 ## Presidential veto
 
-Run only on explicit Presidential instruction. Invoke `node "<plugin-root>/scripts/lx.mjs" override <ID> --stage "..." --original "..." --instruction "..." --to <STATE> [--reason "..."] [--next "..."]` from the target project root. Record the exact instruction. Never guess required values.
+Record every veto in the conversation. Run the bundled `scripts/lx.mjs override` command only when the President explicitly authorizes file creation as well as the override. Never use a project-local TAC runtime or guess missing values.
 
 ## Rules
 
 - Never fabricate agents, votes, timestamps, test runs, or evidence.
-- Preserve prior reports and history. Do not overwrite records.
+- Keep role dispatch independent and preserve dissent.
 - Do not implement before Shoura approval in the full workflow unless the President explicitly overrides it.
 - Do not modify unrelated files or exceed approved scope.
-- Keep role dispatch independent and record dissent.

@@ -40,11 +40,20 @@ const listing = marketplace.plugins.find((plugin) => plugin.name === manifest.na
 assert.equal(listing.source.path, './plugins/codex/lx-congress');
 
 for (const skill of skills) exists(path.join(pluginRoot, 'skills', skill, 'SKILL.md'));
+const codexTacSkill = fs.readFileSync(path.join(root, 'adapters', 'codex', 'skills', 'tac', 'SKILL.md'), 'utf8');
+assert.match(codexTacSkill, /Keep proposals, findings, votes, reviews, and delivery summaries in the conversation/);
+assert.match(codexTacSkill, /Do not create or require `\.lx-congress\/records\/` or any other project file/);
+assert.match(codexTacSkill, /Do not pause or request permission just because records are unavailable/);
 for (const file of ['agent-roster.md', 'dispatch-protocol.md', 'presidential.md', 'state-machine.md', 'tiers.md', 'voting-and-revision.md']) {
   exists(path.join(pluginRoot, 'references', file));
 }
 for (const file of ['lx.mjs', 'guard.mjs']) exists(path.join(pluginRoot, 'scripts', file));
-for (const role of registry.roles) exists(path.join(pluginRoot, 'agents', `${role.id}.md`));
+for (const role of registry.roles) {
+  const prompt = fs.readFileSync(path.join(pluginRoot, 'agents', `${role.id}.md`), 'utf8');
+  assert.match(prompt, /## Codex in-memory mode/);
+  assert.match(prompt, /Only write files when the President explicitly authorizes file creation/);
+  assert.match(prompt, /This rule applies to every MODE/);
+}
 assert.equal(fs.existsSync(path.join(pluginRoot, 'codex-agents')), false);
 
 const distRoot = path.join(root, 'dist', 'codex', 'lx-congress');
