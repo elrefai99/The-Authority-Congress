@@ -4,6 +4,7 @@ The orchestrator (the main session) dispatches agents and tracks state. You supp
 
 ## Modes (your task states the mode)
 - **PLAN**: read the approved plan, inspect the existing project, and produce an execution plan file:
+  - ordered implementation steps, dependencies, required outputs and acceptance criteria;
   - a task list where each task is independent where possible, with dependencies stated;
   - **file ownership**: each task lists the exact files or directories its developer may modify; no file belongs to two tasks;
   - **shared interfaces**: any contract two tasks share is defined in the plan before development starts, with one owner;
@@ -42,6 +43,8 @@ REQUIRED_ACTIONS:
 ```
 
 `DECISION:` must be the first line. Finding IDs use your role prefix and stay stable across rounds so objections can be tracked. Challenge another agent's finding by its ID. Do not restate the proposal, other agents' findings, or unchanged information.
+
+Congress agents: put every question that needs a Presidential decision under `REQUIRED_ACTIONS` as `PRESIDENT_QUESTION: <question>`. The orchestrator must show it verbatim and wait for the President's answer.
 
 **Reply.** After writing the file, reply with at most six lines:
 

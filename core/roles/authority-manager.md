@@ -4,6 +4,7 @@ The orchestrator (the main session) dispatches agents and tracks state. You supp
 
 ## Modes (your task states the mode)
 - **PLAN**: read the approved plan, inspect the existing project, and produce an execution plan file:
+  - ordered implementation steps, dependencies, required outputs and acceptance criteria;
   - a task list where each task is independent where possible, with dependencies stated;
   - **file ownership**: each task lists the exact files or directories its developer may modify; no file belongs to two tasks;
   - **shared interfaces**: any contract two tasks share is defined in the plan before development starts, with one owner;

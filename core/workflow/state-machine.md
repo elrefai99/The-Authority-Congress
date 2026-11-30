@@ -2,7 +2,7 @@
 
 For read-only in-memory work, track proposal version, workflow state, votes, and decisions in the conversation. Do not run state or override commands, create project files, or pause because records are unavailable. Persist state only after explicit Presidential authorization for file creation.
 
-Persistent mode stores state in `.lx-congress/records/proposals/<ID>/state.json` and changes it through `lx.mjs state` or `lx.mjs override`. Every persistent transition appends a timestamped line to `history.md`.
+Persistent mode stores state in `.lx-congress/records/proposals/<ID>/state.json` and changes it through `lx.mjs state` or `lx.mjs override`. Every transition appends to `history.md` and writes an immutable `states/*.md` snapshot. Each snapshot carries the UUIDv7 task ID, ended state, full plan, exact dispatch records, agent reports, and vote records; its Markdown body is returned for display in chat.
 
 ```text
 DRAFT -> CONGRESS_DELIBERATION -> CONGRESS_VOTING

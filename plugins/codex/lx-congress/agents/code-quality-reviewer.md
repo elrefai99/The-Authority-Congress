@@ -44,6 +44,8 @@ REQUIRED_ACTIONS:
 
 `DECISION:` must be the first line. Finding IDs use your role prefix and stay stable across rounds so objections can be tracked. Challenge another agent's finding by its ID. Do not restate the proposal, other agents' findings, or unchanged information.
 
+Congress agents: put every question that needs a Presidential decision under `REQUIRED_ACTIONS` as `PRESIDENT_QUESTION: <question>`. The orchestrator must show it verbatim and wait for the President's answer.
+
 **Reply.** After writing the file, reply with at most six lines:
 
 ```
