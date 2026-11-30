@@ -7,9 +7,11 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const version = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
 const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
 const exists = (file) => assert.ok(fs.existsSync(file), `Missing: ${file}`);
+
 const roles = readJson(path.join(root, 'core', 'roles.json')).roles;
 const skills = ['lx-congress', 'tac', 'tac-congress', 'tac-shoura', 'tac-authority', 'tac-veto'];
 const targets = ['claude-code', 'codex', 'antigravity', 'cursor'];
+
 const skillsByTarget = {
   'claude-code': ['run', 'tac', 'tac-congress', 'tac-shoura', 'tac-authority', 'tac-veto'],
   codex: skills,
@@ -22,38 +24,60 @@ const manifestByTarget = {
   antigravity: '.antigravity-plugin/plugin.json',
   cursor: '.cursor-plugin/plugin.json',
 };
-const listFiles = (directory, base = directory) => fs.readdirSync(directory, { withFileTypes: true })
-  .flatMap((entry) => entry.isDirectory()
-    ? listFiles(path.join(directory, entry.name), base)
-    : [path.relative(base, path.join(directory, entry.name))])
-  .sort();
+
+const listFiles = (directory, base = directory) =>
+  fs
+    .readdirSync(directory, { withFileTypes: true })
+    .flatMap((entry) =>
+      entry.isDirectory()
+        ? listFiles(path.join(directory, entry.name), base)
+        : [path.relative(base, path.join(directory, entry.name))]
+    )
+    .sort();
 
 assert.equal(roles.filter((role) => role.authority === 'congress').length, 5);
 assert.equal(roles.filter((role) => role.authority === 'shoura').length, 4);
 assert.equal(roles.filter((role) => role.authority === 'authority').length, 3);
 assert.equal(roles.filter((role) => role.id === 'developer').length, 1);
+
 for (const role of roles) exists(path.join(root, 'core', 'roles', `${role.id}.md`));
 
 for (const target of targets) {
   const pluginRoot = path.join(root, 'plugins', target, 'lx-congress');
   const distRoot = path.join(root, 'dist', target, 'lx-congress');
   const manifest = readJson(path.join(pluginRoot, manifestByTarget[target]));
+
   exists(distRoot);
+
   assert.equal(manifest.name, 'lx-congress');
   assert.equal(manifest.version, version);
-  assert.equal(fs.readdirSync(path.join(pluginRoot, 'agents')).filter((file) => file.endsWith('.md')).length, roles.length);
+  assert.equal(
+    fs.readdirSync(path.join(pluginRoot, 'agents')).filter((file) => file.endsWith('.md')).length,
+    roles.length
+  );
   for (const skill of skillsByTarget[target]) {
     const skillFile = path.join(pluginRoot, 'skills', skill, 'SKILL.md');
     exists(skillFile);
     assert.equal(fs.readFileSync(skillFile, 'utf8').match(/^name:\s*(.+)$/m)?.[1], skill);
   }
-  for (const file of ['references/agent-roster.md', 'references/dispatch-protocol.md', 'references/state-machine.md', 'scripts/lx.mjs', 'scripts/guard.mjs']) exists(path.join(pluginRoot, file));
+  for (const file of [
+    'references/agent-roster.md',
+    'references/dispatch-protocol.md',
+    'references/state-machine.md',
+    'scripts/lx.mjs',
+    'scripts/guard.mjs',
+  ])
+    exists(path.join(pluginRoot, file));
   const files = listFiles(pluginRoot);
   assert.deepEqual(files, listFiles(distRoot));
-  for (const file of files) assert.deepEqual(fs.readFileSync(path.join(pluginRoot, file)), fs.readFileSync(path.join(distRoot, file)));
+  for (const file of files)
+    assert.deepEqual(fs.readFileSync(path.join(pluginRoot, file)), fs.readFileSync(path.join(distRoot, file)));
 }
 
-const claudeTac = fs.readFileSync(path.join(root, 'plugins', 'claude-code', 'lx-congress', 'skills', 'tac', 'SKILL.md'), 'utf8');
+const claudeTac = fs.readFileSync(
+  path.join(root, 'plugins', 'claude-code', 'lx-congress', 'skills', 'tac', 'SKILL.md'),
+  'utf8'
+);
 assert.equal(claudeTac.match(/^name:\s*(.+)$/m)?.[1], 'tac');
 const claudeMarket = readJson(path.join(root, '.claude-plugin', 'marketplace.json'));
 assert.equal(claudeMarket.metadata.version, version);
@@ -61,8 +85,13 @@ assert.equal(claudeMarket.plugins[0].version, version);
 const cursorMarket = readJson(path.join(root, '.cursor-plugin', 'marketplace.json'));
 assert.equal(cursorMarket.plugins[0].source, './plugins/cursor/lx-congress');
 const codexMarket = readJson(path.join(root, '.agents', 'plugins', 'marketplace.json'));
-assert.equal(codexMarket.plugins.find((item) => item.name === 'lx-congress').source.path, './plugins/codex/lx-congress');
-const antigravity = readJson(path.join(root, 'plugins', 'antigravity', 'lx-congress', '.antigravity-plugin', 'plugin.json'));
+assert.equal(
+  codexMarket.plugins.find((item) => item.name === 'lx-congress').source.path,
+  './plugins/codex/lx-congress'
+);
+const antigravity = readJson(
+  path.join(root, 'plugins', 'antigravity', 'lx-congress', '.antigravity-plugin', 'plugin.json')
+);
 assert.equal(antigravity.$schema, 'https://antigravity.google/schemas/v1/plugin.json');
 exists(path.join(root, 'plugins', 'antigravity', 'lx-congress', antigravity.logo));
 
@@ -70,12 +99,12 @@ const codexSkill = fs.readFileSync(path.join(root, 'adapters', 'codex', 'skills'
 assert.match(codexSkill, /Keep standalone audits, reviews, analysis, and advice in chat without project files/);
 assert.match(codexSkill, /replies exactly `start`/i);
 assert.match(codexSkill, /run `scripts\/lx\.mjs snapshot <ID> --next <STATE>`/);
-assert.match(codexSkill, /Congress members ask two distinct questions each, targeting constraints, assumptions, success measures, edge cases, and decision risks/);
+assert.match(codexSkill, /Congress members ask exactly two distinct, relevant, challenging questions each/);
 assert.match(codexSkill, /challenge the evidence, failure paths, and strongest alternative/);
 assert.match(codexSkill, /Never share reports before asking the President/);
 assert.match(codexSkill, /Any stage may ask relevant questions/);
 assert.match(codexSkill, /Treat `\$tac` and every `\$tac-\*` command as the start of an active discussion/);
-assert.match(codexSkill, /At completion, write one complete Markdown session report/);
+assert.match(codexSkill, /only after explicit Presidential authorization for file creation/);
 for (const name of ['tac-congress', 'tac-shoura', 'tac-authority', 'tac-veto']) {
   const skill = fs.readFileSync(path.join(root, 'adapters', 'codex', 'skills', name, 'SKILL.md'), 'utf8');
   assert.match(skill, /active .*across chat turns|across chat turns/);
@@ -85,18 +114,27 @@ const claudeSkill = fs.readFileSync(path.join(root, 'adapters', 'claude-code', '
 assert.doesNotMatch(claudeSkill, /init --check|init --yes/);
 assert.match(claudeSkill, /replies exactly `start`/i);
 assert.match(claudeSkill, /run `scripts\/lx\.mjs snapshot <ID> --next <STATE>`/);
-assert.match(claudeSkill, /Each Congress member asks two distinct questions about assumptions, constraints, success measures, edge cases, and failure costs/);
+assert.match(claudeSkill, /Each Congress member asks exactly two distinct, relevant, challenging questions/);
 assert.match(claudeSkill, /test alternatives and failure paths/);
 assert.match(claudeSkill, /Never share reports before asking the President/);
 assert.match(claudeSkill, /Any stage may ask questions/);
 const dispatch = fs.readFileSync(path.join(root, 'core', 'workflow', 'dispatch-protocol.md'), 'utf8');
-assert.match(dispatch, /exactly two distinct, task-specific questions/);
+assert.match(dispatch, /exactly two distinct, task-specific, challenging questions/);
 assert.match(dispatch, /strongest alternative/);
 assert.match(dispatch, /waits for the President's answers/);
-assert.match(fs.readFileSync(path.join(root, 'core', 'templates', 'congress-report.md'), 'utf8'), /Questions and President's answers/);
-assert.match(fs.readFileSync(path.join(root, 'core', 'shared', 'output-contract.md'), 'utf8'), /Separate verified facts, assumptions, and unknowns/);
+assert.match(
+  fs.readFileSync(path.join(root, 'core', 'templates', 'congress-report.md'), 'utf8'),
+  /Questions and President's answers/
+);
+assert.match(
+  fs.readFileSync(path.join(root, 'core', 'shared', 'output-contract.md'), 'utf8'),
+  /Separate verified facts, assumptions, and unknowns/
+);
 assert.match(dispatch, /Before sharing any agent's report or draft with another agent in any stage/);
-assert.match(fs.readFileSync(path.join(root, 'core', 'workflow', 'state-machine.md'), 'utf8'), /At the end of every stage, run `lx\.mjs snapshot <ID> --next <STATE>`/);
+assert.match(
+  fs.readFileSync(path.join(root, 'core', 'workflow', 'state-machine.md'), 'utf8'),
+  /At the end of every stage, run `lx\.mjs snapshot <ID> --next <STATE>`/
+);
 const example = fs.readFileSync(path.join(root, 'examples', 'stage-snapshot.md'), 'utf8');
 assert.match(example, /Task ID: [0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i);
 assert.match(example, /## Vote total and record/);
@@ -109,7 +147,9 @@ for (const target of ['codex', 'antigravity', 'cursor']) {
   const skill = fs.readFileSync(path.join(root, 'plugins', target, 'lx-congress', 'skills', 'tac', 'SKILL.md'), 'utf8');
   assert.match(skill, /replies exactly `start`/i);
   assert.match(skill, /run `scripts\/lx\.mjs snapshot <ID> --next <STATE>`/);
-assert.match(skill, /Never share reports before asking the President/);
+  assert.match(skill, /Never share reports before asking the President/);
 }
 
-console.log('TAC smoke tests passed: Claude, Codex, Antigravity, Cursor packages, governance, and synchronized artifacts.');
+console.log(
+  'TAC smoke tests passed: Claude, Codex, Antigravity, Cursor packages, governance, and synchronized artifacts.'
+);
