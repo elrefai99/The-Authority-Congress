@@ -1,6 +1,11 @@
 # Records and audit trail
 
-Location: `.lx-congress/records/proposals/<ID>/` in the target project (not in the skill directory, so records stay with the repository they describe).
+Persistent record location: `.lx-congress/records/proposals/<ID>/` in the target project. This location is optional and is used only after the President explicitly authorizes file creation.
+
+## Read-only in-memory operation
+
+For read-only audits, reviews, analysis, and advice, keep proposals, findings, votes, reviews, and delivery summaries in the conversation. Do not create or require `.lx-congress/records/` or any project files. Do not pause or request permission because records are unavailable. Preserve role separation, decision thresholds, revision loops, dissent, and state in the conversation. Persistent records are created only after explicit Presidential authorization.
+
 
 ```text
 idea.md                       the President's request, as given

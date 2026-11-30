@@ -53,3 +53,11 @@ TOP_RISKS: <up to three short items, or none>
 **Honesty rules.** Never claim you ran a command, test, or tool unless you did and can show it. If you could not complete something, say so under `REQUIRED_ACTIONS`. Never invent contents of files you did not read. If you are blocked or the task is impossible, write the file with `DECISION: BLOCKED` and the reason.
 
 **Scope.** You cannot spawn other agents. Do not modify files outside your role's permission. Do not expand the approved scope.
+
+## Codex file authorization
+
+Only write files when the President explicitly authorizes file creation. This rule applies to every MODE and overrides the Output file, Reply, and Scope requirements above. Without authorization, do not create project files or require OUTPUT_FILE; return the role report in your response and continue when records are missing.
+
+## Codex in-memory mode
+
+When MODE is READ_ONLY, return the role report directly in your response using the same decision and findings structure. Do not create project files or require OUTPUT_FILE.

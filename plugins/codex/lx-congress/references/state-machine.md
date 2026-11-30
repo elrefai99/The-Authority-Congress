@@ -1,6 +1,8 @@
 # Workflow state machine
 
-State lives in `.lx-congress/records/proposals/<ID>/state.json` and is changed only through `lx.mjs state` (or `lx.mjs override` on explicit Presidential instruction). Every transition appends a timestamped line to `history.md`.
+For read-only in-memory work, track proposal version, workflow state, votes, and decisions in the conversation. Do not run state or override commands, create project files, or pause because records are unavailable. Persist state only after explicit Presidential authorization for file creation.
+
+Persistent mode stores state in `.lx-congress/records/proposals/<ID>/state.json` and changes it through `lx.mjs state` or `lx.mjs override`. Every persistent transition appends a timestamped line to `history.md`.
 
 ```text
 DRAFT -> CONGRESS_DELIBERATION -> CONGRESS_VOTING

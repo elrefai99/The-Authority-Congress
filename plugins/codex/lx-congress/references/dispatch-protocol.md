@@ -1,6 +1,11 @@
 # Dispatch protocol: what the orchestrator sends each agent
 
-Every agent task message is short and structured. Never paste proposal text, other agents' findings or conversation history; pass paths. `RP` below means `.lx-congress/records/proposals/<ID>`.
+Persistent file mode uses short structured tasks and paths. `RP` means `.lx-congress/records/proposals/<ID>`.
+
+## Read-only in-memory dispatch
+
+For read-only work, set `MODE: READ_ONLY`, omit `OUTPUT_FILE`, and include the relevant task context directly in each role's prompt. Each role returns its finding or review in its response. Keep each report distinct in the conversation. Do not create files, require paths to reports, run file-based checks or tallies, or pause because records are absent. Count votes from returned decisions and preserve dissent in the conversation.
+
 
 In file paths `<agent>` is the role id without the `lx-` prefix (for example `software-architect.md`); `lx.mjs check` and `lx.mjs tally` look for exactly those names. Developer files are named by task ID.
 
