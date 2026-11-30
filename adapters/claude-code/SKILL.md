@@ -23,10 +23,10 @@ Only create project files after explicit Presidential authorization. Never requi
 
 ## Stage gates
 
-After each governance stage, show its complete `.md` snapshot and stop. Ask the President to reply exactly `start`; other replies do not launch a stage.
+Before every new governance stage, show the completed stage report as Markdown and ask: “May I move to <next stage>? Reply `start` to approve.” Do not call `lx.mjs state --to <next state>` or dispatch the next stage until the President replies exactly `start`. Any other reply means stay in the current state and keep the gate pending.
 
-- Congress pass: after `start`, read the Congress snapshot and approved plan; pass both to every Shoura reviewer.
-- Shoura approval: after `start`, read the Shoura snapshot and approved plan; pass both to the Authority Manager before execution planning.
+- Congress pass: after `start`, transition state, read the resulting Congress snapshot and approved plan; pass both to every Shoura reviewer.
+- Shoura approval: after `start`, transition state, read the Shoura snapshot and approved plan; pass both to the Authority Manager before execution planning.
 - Shoura rejection or revision: show its snapshot and wait for `start` before Congress reviews the revised plan.
 - Read-only work passes the exact Markdown report in chat and creates no files.
 

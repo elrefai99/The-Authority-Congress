@@ -10,7 +10,7 @@ Show every report as Markdown in chat. Surface every Congress question verbatim 
 
 ## Stage handoff gates
 
-After each governance stage, finish and display its full `.md` snapshot in chat. Ask the President to reply exactly `start`; do not dispatch the next stage until then. On `start`, pass the exact prior snapshot as a required input to the next stage:
+Before each new governance stage, finish and display the completed stage report in chat. Ask “May I move to <next stage>? Reply `start` to approve.” Do not execute a state transition or dispatch the next stage until the President replies exactly `start`. Any other reply means stay in the current state. After `start`, transition state and pass its exact `.md` snapshot as a required input to the next stage:
 
 - Congress pass to Shoura: Congress snapshot and approved proposal.
 - Shoura approval to The Authority: Shoura snapshot and approved plan.

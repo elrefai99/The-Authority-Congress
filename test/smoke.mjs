@@ -68,13 +68,15 @@ exists(path.join(root, 'plugins', 'antigravity', 'lx-congress', antigravity.logo
 
 const codexSkill = fs.readFileSync(path.join(root, 'adapters', 'codex', 'skills', 'tac', 'SKILL.md'), 'utf8');
 assert.match(codexSkill, /Do not create or require `\.lx-congress\/records\//);
-assert.match(codexSkill, /reply exactly `start`/);
+assert.match(codexSkill, /replies exactly `start`/i);
+assert.match(codexSkill, /Do not call `lx.mjs state --to <next state>` or dispatch/);
 const claudeSkill = fs.readFileSync(path.join(root, 'adapters', 'claude-code', 'SKILL.md'), 'utf8');
 assert.doesNotMatch(claudeSkill, /init --check|init --yes/);
-assert.match(claudeSkill, /reply exactly `start`/);
+assert.match(claudeSkill, /replies exactly `start`/i);
+assert.match(claudeSkill, /Do not call `lx.mjs state --to <next state>`/);
 for (const target of ['antigravity', 'cursor']) {
   const skill = fs.readFileSync(path.join(root, 'plugins', target, 'lx-congress', 'skills', 'tac', 'SKILL.md'), 'utf8');
-  assert.match(skill, /reply exactly `start`/);
+  assert.match(skill, /replies exactly `start`/i);
   assert.match(skill, /Only write project files or persistent reports after the President explicitly authorizes file creation/);
 }
 

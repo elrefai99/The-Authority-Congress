@@ -80,6 +80,8 @@ Simple and medium work may use smaller panels. TAC labels the full workflow only
 5. **The Authority executes.** After Shoura approval, the Manager coordinates separate Developer workstreams. Independent QA runs relevant checks and reports actual evidence.
 6. **The President decides.** You accept, reject, request changes, or request more testing. Only an explicit instruction can override a vote or skip a governance stage.
 
+At every stage handoff, TAC shows the completed Markdown report and waits for your exact `start` before changing state or dispatching the next group.
+
 Read-only work stays entirely in the conversation, including review findings and proposal revisions. TAC does not pause because records are unavailable. Persistent reports or other project files require your explicit authorization; TAC keeps the governance model and vote thresholds in either mode.
 
 ## Skills

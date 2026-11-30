@@ -25,14 +25,13 @@ Apply the same governance in memory: Congress passes at 3/5 in the full workflow
 
 ## Stage handoff gates
 
-At every governance stage end, finish the stage snapshot, show its full Markdown in chat, then stop. Ask the President to reply exactly `start`. Do not dispatch the next stage until that reply arrives.
+Before every new governance stage, finish and display the completed stage report as Markdown. Ask: “May I move to <next stage>? Reply `start` to approve.” Do not call `lx.mjs state --to <next state>` or dispatch the next stage until the President replies exactly `start`. Any other reply means stay in the current state; answer the President and keep the gate pending.
 
-- Congress pass: after `start`, read the exact Congress `.md` snapshot and approved proposal; give both to every Shoura reviewer as required inputs.
-- Shoura approval: after `start`, read the exact Shoura `.md` snapshot and approved plan; give both to The Authority Manager before execution planning.
-- Shoura rejection or revision: show the Shoura snapshot and wait for `start` before sending it with the revised plan to Congress.
-- Read-only workflows: show the stage report as Markdown in chat and pass that exact content forward. Create no project files.
+- Congress pass: after `start`, transition state, read the resulting Congress `.md` snapshot and approved proposal, and give both to every Shoura reviewer.
+- Shoura approval: after `start`, transition state, read the Shoura snapshot and approved plan, and give both to The Authority Manager before planning.
+- Shoura rejection or revision: show the Shoura report, ask before transition, then pass the resulting snapshot and revised plan to Congress only after `start`.
+- Read-only workflows: show the completed report as Markdown in chat. Ask before starting the next stage, then pass that exact content forward. Create no project files.
 
-Other replies do not start a stage. Answer the President, then keep the gate pending.
 Only write project files or persistent reports after the President explicitly authorizes file creation. A request to audit, review, analyze, or advise does not authorize file creation. Continue the in-memory task without asking when persistence is unavailable.
 
 ## Workflow
