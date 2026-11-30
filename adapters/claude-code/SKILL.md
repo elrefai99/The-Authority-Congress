@@ -32,7 +32,7 @@ For file-authorized full workflows, run `scripts/lx.mjs snapshot <ID> --next <ST
 - Congress pass: after `start`, transition state, read the resulting Congress snapshot and approved plan; pass both to every Shoura reviewer.
 - Shoura approval: after `start`, transition state, read the Shoura snapshot and approved plan; pass both to the Authority Manager before execution planning.
 - Shoura rejection or revision: show its snapshot and wait for `start` before Congress reviews the revised plan.
-- Advisory commands keep discussion in chat until finalization, then save one final Markdown report.
+- Advisory commands keep discussion in chat until finalization. Save a Markdown report only after explicit Presidential authorization for file creation.
 
 ## Governance
 

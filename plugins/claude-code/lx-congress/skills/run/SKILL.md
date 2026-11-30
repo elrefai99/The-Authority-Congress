@@ -11,7 +11,7 @@ The user is the President. Congress proposes, Shoura reviews, The Authority exec
 
 ## Active conversation sessions
 
-Treat every TAC command as an active discussion across chat turns, not a one-response answer. Carry forward the task, answers, decisions, reports, and unresolved questions. Ask focused follow-ups and continue until the President asks to finalize. `start` approves only the stage handoff; it does not end the discussion. At completion, create one Markdown session report under `.lx-congress/records/` with the original request, questions and answers, role reports, discussion, votes where applicable, and final recommendation. Show its path and full contents. Resume later from that report when asked.
+Treat every TAC command as an active discussion across chat turns, not a one-response answer. Carry forward the task, answers, decisions, reports, and unresolved questions. Ask focused follow-ups and continue until the President asks to finalize. `start` approves only the stage handoff; it does not authorize file creation or end the discussion. At completion, create a Markdown session report under `.lx-congress/records/` only after explicit Presidential authorization for file creation. Otherwise keep it in chat. Include the original request, questions and answers, role reports, discussion, votes where applicable, and final recommendation. Resume later from an authorized report when asked.
 
 ## Package resources
 
@@ -19,20 +19,20 @@ Use `${CLAUDE_PLUGIN_ROOT}` for all role prompts, references, templates, and run
 
 ## Discussion and governance
 
-Keep discussion and role reports in chat until the President asks to finalize. At finalization, write one Markdown report; do not edit implementation files unless separately authorized. Any stage may ask questions and must wait for answers before finalizing. Each Congress member asks two distinct questions about assumptions, constraints, success measures, edge cases, and failure costs; show all ten and wait for answers. Agents analyze independently, separate facts from assumptions, test alternatives and failure paths, and state what evidence could change their view. Never share reports before asking the President and receiving exact `start`. If approved, challenge evidence and alternatives without forcing agreement. Discuss the draft with the President, resolve material questions, then vote separately. Congress passes at 3/5; Shoura at 3/4 with no critical security or data-loss blocker.
+Keep discussion and role reports in chat until the President asks to finalize. At finalization, write a Markdown report only after explicit Presidential authorization for file creation; do not edit implementation files unless separately authorized. Any stage may ask questions and must wait for answers before finalizing. Each Congress member asks exactly two distinct, relevant, challenging questions, labeled `QUESTION 1:` and `QUESTION 2:`. Validate with `lx.mjs check --questions` against task context; improve generic, shallow, overlapping, or context-free questions. Show all ten and wait for answers. Agents analyze independently, separate facts from assumptions, test alternatives and failure paths, and state what evidence could change their view. Never share reports before asking the President and receiving exact `start`. If approved, challenge evidence and alternatives without forcing agreement. Discuss the draft with the President, resolve material questions, then vote separately. Votes need substantive justification and evidence, and must list each major objection addressed. Congress passes at 3/5; Shoura at 3/4 with no critical security or data-loss blocker.
 
 ## Persistent workflows
 
-Only stage snapshots, supporting records, and final session reports may be written. Never require `init`. Before each dispatch, save the exact prompt, role prompt, and input contents with `report --kind dispatch`. Run `snapshot <ID> --next <STATE>` at every stage end before asking to advance; later transition reuses that snapshot. Include date, UUIDv7 task ID, plan, dispatch context, reports, questions and answers, and individual votes plus totals. Show the complete snapshot in chat. Status is `new` on first stage visit, `rereview` on return, and `close` after review five.
+After explicit file authorization, stage snapshots, supporting records, and final session reports may be written. Without it, keep the workflow in chat and do not run file-writing commands. Never require `init`. Before each authorized persistent dispatch, save the exact prompt, role prompt, and input contents with `report --kind dispatch`. Run `snapshot <ID> --next <STATE>` at every authorized persistent stage end before asking to advance; later transition reuses that snapshot. Include date, UUIDv7 task ID, plan, dispatch context, reports, questions and answers, and individual votes plus totals. Show the complete snapshot in chat. Status is `new` on first stage visit, `rereview` on return, and `close` after review five.
 
 ## Stage gates
 
-At every full workflow stage end, run `scripts/lx.mjs snapshot <ID> --next <STATE>` and show its full `.md` output before asking to advance. Do not transition or let the next stage read the snapshot until the President replies exactly `start`. Any other reply keeps the current state and gate pending.
+For file-authorized full workflows, run `scripts/lx.mjs snapshot <ID> --next <STATE>` and show its full `.md` output before asking to advance. Without file authorization, keep the snapshot in chat and do not run the write command. Do not transition or let the next stage read the snapshot until the President replies exactly `start`. Any other reply keeps the current state and gate pending.
 
 - Congress pass: after `start`, transition state, read the resulting Congress snapshot and approved plan; pass both to every Shoura reviewer.
 - Shoura approval: after `start`, transition state, read the Shoura snapshot and approved plan; pass both to the Authority Manager before execution planning.
 - Shoura rejection or revision: show its snapshot and wait for `start` before Congress reviews the revised plan.
-- Advisory commands keep discussion in chat until finalization, then save one final Markdown report.
+- Advisory commands keep discussion in chat until finalization. Save a Markdown report only after explicit Presidential authorization for file creation.
 
 ## Governance
 
