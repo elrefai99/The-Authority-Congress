@@ -70,9 +70,10 @@ const codexSkill = fs.readFileSync(path.join(root, 'adapters', 'codex', 'skills'
 assert.match(codexSkill, /Keep standalone audits, reviews, analysis, and advice in chat without project files/);
 assert.match(codexSkill, /replies exactly `start`/i);
 assert.match(codexSkill, /run `scripts\/lx\.mjs snapshot <ID> --next <STATE>`/);
-assert.match(codexSkill, /In every Congress round, each of its five members asks exactly two distinct, task-specific questions/);
-assert.match(codexSkill, /Never share an agent's report with another agent before asking the President/);
-assert.match(codexSkill, /Any stage may ask the President relevant questions/);
+assert.match(codexSkill, /Congress members ask two distinct questions each, targeting constraints, assumptions, success measures, edge cases, and decision risks/);
+assert.match(codexSkill, /challenge the evidence, failure paths, and strongest alternative/);
+assert.match(codexSkill, /Never share reports before asking the President/);
+assert.match(codexSkill, /Any stage may ask relevant questions/);
 assert.match(codexSkill, /Treat `\$tac` and every `\$tac-\*` command as the start of an active discussion/);
 assert.match(codexSkill, /At completion, write one complete Markdown session report/);
 for (const name of ['tac-congress', 'tac-shoura', 'tac-authority', 'tac-veto']) {
@@ -84,13 +85,16 @@ const claudeSkill = fs.readFileSync(path.join(root, 'adapters', 'claude-code', '
 assert.doesNotMatch(claudeSkill, /init --check|init --yes/);
 assert.match(claudeSkill, /replies exactly `start`/i);
 assert.match(claudeSkill, /run `scripts\/lx\.mjs snapshot <ID> --next <STATE>`/);
-assert.match(claudeSkill, /In every Congress round, each of its five members asks exactly two distinct, task-specific questions/);
-assert.match(claudeSkill, /Never share an agent's report with another before asking the President/);
+assert.match(claudeSkill, /Each Congress member asks two distinct questions about assumptions, constraints, success measures, edge cases, and failure costs/);
+assert.match(claudeSkill, /test alternatives and failure paths/);
+assert.match(claudeSkill, /Never share reports before asking the President/);
 assert.match(claudeSkill, /Any stage may ask questions/);
 const dispatch = fs.readFileSync(path.join(root, 'core', 'workflow', 'dispatch-protocol.md'), 'utf8');
 assert.match(dispatch, /exactly two distinct, task-specific questions/);
+assert.match(dispatch, /strongest alternative/);
 assert.match(dispatch, /waits for the President's answers/);
 assert.match(fs.readFileSync(path.join(root, 'core', 'templates', 'congress-report.md'), 'utf8'), /Questions and President's answers/);
+assert.match(fs.readFileSync(path.join(root, 'core', 'shared', 'output-contract.md'), 'utf8'), /Separate verified facts, assumptions, and unknowns/);
 assert.match(dispatch, /Before sharing any agent's report or draft with another agent in any stage/);
 assert.match(fs.readFileSync(path.join(root, 'core', 'workflow', 'state-machine.md'), 'utf8'), /At the end of every stage, run `lx\.mjs snapshot <ID> --next <STATE>`/);
 const example = fs.readFileSync(path.join(root, 'examples', 'stage-snapshot.md'), 'utf8');
@@ -105,8 +109,7 @@ for (const target of ['codex', 'antigravity', 'cursor']) {
   const skill = fs.readFileSync(path.join(root, 'plugins', target, 'lx-congress', 'skills', 'tac', 'SKILL.md'), 'utf8');
   assert.match(skill, /replies exactly `start`/i);
   assert.match(skill, /run `scripts\/lx\.mjs snapshot <ID> --next <STATE>`/);
-  assert.match(skill, /Never share an agent's report with another agent before asking the President/);
-  assert.match(skill, /Never share an agent's report with another agent before asking the President/);
+assert.match(skill, /Never share reports before asking the President/);
 }
 
 console.log('TAC smoke tests passed: Claude, Codex, Antigravity, Cursor packages, governance, and synchronized artifacts.');
