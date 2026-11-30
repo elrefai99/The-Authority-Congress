@@ -56,6 +56,16 @@ for (const role of registry.roles) {
 }
 assert.equal(fs.existsSync(path.join(pluginRoot, 'codex-agents')), false);
 
+const packagedRuntime = fs.readFileSync(path.join(pluginRoot, 'scripts', 'lx.mjs'), 'utf8');
+assert.match(packagedRuntime, /function uuidV7\(\)/);
+assert.match(packagedRuntime, /function writeStateRecord\(/);
+assert.match(packagedRuntime, /State ended:/);
+assert.match(packagedRuntime, /Review count:/);
+assert.match(packagedRuntime, /voteRecords\.push\(resultRecord\)/);
+assert.match(packagedRuntime, /stateRecord: record/);
+assert.match(packagedRuntime, /stateRecord \}/);
+assert.match(packagedRuntime, /'close' : \(st\.stageVisits\[group\] === 1 \? 'new' : 'rereview'\)/);
+
 const distRoot = path.join(root, 'dist', 'codex', 'lx-congress');
 const listFiles = (directory, base = directory) => fs.readdirSync(directory, { withFileTypes: true })
   .flatMap((entry) => entry.isDirectory()

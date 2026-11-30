@@ -19,6 +19,8 @@ Treat audits, reviews, analysis, and advice as read-only unless the President ex
 
 For in-memory dispatch, use `MODE: READ_ONLY`, omit `OUTPUT_FILE`, include the needed proposal or review context in each task, and ask every role to return its report in its response. Keep each role's report distinct. Count votes from returned decisions; do not call file-based tally commands.
 
+Show reports and plans as Markdown in chat. Surface every Congress question verbatim and wait for the President's answer before finalizing the proposal. After Congress passes, send the consolidated plan to Shoura. After Shoura approves, have The Authority Manager produce the complete execution plan, ordered steps, dependencies, ownership, deliverables, acceptance criteria, and QA requirements before development.
+
 Apply the same governance in memory: Congress passes at 3/5 in the full workflow; Shoura passes at 3/4 with no unresolved critical security or data-loss blocker. Shoura rejection or revision returns to Congress for a revised proposal and new vote. Track state, versions, findings, and dissent in the conversation. Full workflow remains exactly 5 Congress roles, 4 Shoura roles, and 6 Authority instances: one Manager, four separate Developers, and one independent QA Engineer. Reduced tiers follow `references/tiers.md` and are never called full.
 
 Only write project files or persistent reports after the President explicitly authorizes file creation. A request to audit, review, analyze, or advise does not authorize file creation. Continue the in-memory task without asking when persistence is unavailable.
@@ -27,7 +29,7 @@ Only write project files or persistent reports after the President explicitly au
 
 1. Read `references/tiers.md`, `references/agent-roster.md`, and `references/dispatch-protocol.md`. Inspect only relevant project manifests, layout, `AGENTS.md`, test configuration, and CI.
 2. Classify the requested work and use in-memory execution for read-only tasks without an extra approval checkpoint. Ask for approval only when a required action exceeds the user's authorization.
-3. For explicitly authorized persistent workflows only, use `scripts/lx.mjs` from the target project root and `templates/` for records. Never run `init` as a prerequisite.
+3. For explicitly authorized persistent workflows only, use `scripts/lx.mjs` from the target project root and `templates/` for records. Never run `init` as a prerequisite. Every `state` or `override` transition writes a `states/*.md` snapshot with date, UUIDv7 task ID, ended state, status, full plan, bundled role prompts, available agent reports, and vote totals plus individual votes. Status is `new` on first stage visit, `rereview` on return, and `close` after review five. Show the full snapshot Markdown from command output in chat.
 4. Run actual validation commands when authorized and relevant. State what ran and report real results.
 5. Present the result to the President. Mark delivery accepted only after explicit acceptance.
 
