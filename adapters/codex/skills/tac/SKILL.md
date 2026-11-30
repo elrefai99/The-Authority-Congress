@@ -23,6 +23,16 @@ Show reports and plans as Markdown in chat. Surface every Congress question verb
 
 Apply the same governance in memory: Congress passes at 3/5 in the full workflow; Shoura passes at 3/4 with no unresolved critical security or data-loss blocker. Shoura rejection or revision returns to Congress for a revised proposal and new vote. Track state, versions, findings, and dissent in the conversation. Full workflow remains exactly 5 Congress roles, 4 Shoura roles, and 6 Authority instances: one Manager, four separate Developers, and one independent QA Engineer. Reduced tiers follow `references/tiers.md` and are never called full.
 
+## Stage handoff gates
+
+At every governance stage end, finish the stage snapshot, show its full Markdown in chat, then stop. Ask the President to reply exactly `start`. Do not dispatch the next stage until that reply arrives.
+
+- Congress pass: after `start`, read the exact Congress `.md` snapshot and approved proposal; give both to every Shoura reviewer as required inputs.
+- Shoura approval: after `start`, read the exact Shoura `.md` snapshot and approved plan; give both to The Authority Manager before execution planning.
+- Shoura rejection or revision: show the Shoura snapshot and wait for `start` before sending it with the revised plan to Congress.
+- Read-only workflows: show the stage report as Markdown in chat and pass that exact content forward. Create no project files.
+
+Other replies do not start a stage. Answer the President, then keep the gate pending.
 Only write project files or persistent reports after the President explicitly authorizes file creation. A request to audit, review, analyze, or advise does not authorize file creation. Continue the in-memory task without asking when persistence is unavailable.
 
 ## Workflow

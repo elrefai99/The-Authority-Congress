@@ -8,6 +8,15 @@ For read-only work, set `MODE: READ_ONLY`, omit `OUTPUT_FILE`, and include the r
 
 Show every report as Markdown in chat. Surface every Congress question verbatim and wait for the President's answer before finalizing the plan. A passing Congress vote sends the consolidated plan to Shoura. When Shoura approves, The Authority Manager creates the full execution plan with ordered steps, dependencies, ownership, deliverables, acceptance criteria, and QA requirements before developer work starts. For persistent workflows, state snapshots include the bundled role prompt and all plan and agent report files available to that stage.
 
+## Stage handoff gates
+
+After each governance stage, finish and display its full `.md` snapshot in chat. Ask the President to reply exactly `start`; do not dispatch the next stage until then. On `start`, pass the exact prior snapshot as a required input to the next stage:
+
+- Congress pass to Shoura: Congress snapshot and approved proposal.
+- Shoura approval to The Authority: Shoura snapshot and approved plan.
+- Shoura rejection or revision to Congress: Shoura snapshot and revised plan.
+
+For read-only work, pass the exact Markdown report in chat. Do not create project files.
 Before each persistent dispatch, write a `dispatch` report with `lx.mjs report <ID> --kind dispatch --stage <stage> --round <round> --agents <role> --refs <input-paths> --body-file <file|->`. Its body must preserve the exact task message, bundled role prompt, and full contents of every input sent. This creates a per-agent dispatch record included in the next state snapshot. Read-only dispatch remains in chat.
 
 

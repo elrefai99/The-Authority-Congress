@@ -44,6 +44,9 @@ const codexTacSkill = fs.readFileSync(path.join(root, 'adapters', 'codex', 'skil
 assert.match(codexTacSkill, /Keep proposals, findings, votes, reviews, and delivery summaries in the conversation/);
 assert.match(codexTacSkill, /Do not create or require `\.lx-congress\/records\/` or any other project file/);
 assert.match(codexTacSkill, /Do not pause or request permission just because records are unavailable/);
+assert.match(codexTacSkill, /reply exactly .start./);
+assert.match(codexTacSkill, /read the exact Congress/);
+assert.match(codexTacSkill, /Other replies do not start a stage/);
 for (const file of ['agent-roster.md', 'dispatch-protocol.md', 'presidential.md', 'state-machine.md', 'tiers.md', 'voting-and-revision.md']) {
   exists(path.join(pluginRoot, 'references', file));
 }

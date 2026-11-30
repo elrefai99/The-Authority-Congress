@@ -4,6 +4,8 @@ For read-only in-memory work, track proposal version, workflow state, votes, and
 
 Persistent mode stores state in `.lx-congress/records/proposals/<ID>/state.json` and changes it through `lx.mjs state` or `lx.mjs override`. Every transition appends to `history.md` and writes an immutable `states/*.md` snapshot. Each snapshot carries the UUIDv7 task ID, ended state, full plan, exact dispatch records, agent reports, and vote records; its Markdown body is returned for display in chat.
 
+After a governance stage ends, its snapshot is the handoff artifact. The orchestrator shows it and waits for the President to reply exactly `start` before dispatching the next stage. The next stage reads that exact snapshot. Read-only handoffs use Markdown in chat.
+
 ```text
 DRAFT -> CONGRESS_DELIBERATION -> CONGRESS_VOTING
 CONGRESS_VOTING -> CONGRESS_REJECTED            (fewer than threshold approvals; returns to the President)
