@@ -19,11 +19,11 @@ authority/execution-plan.md, ownership.json, tasks/, progress-01.md, qa/logs/, q
 presidential/decisions.md     every PRESIDENTIAL_OVERRIDE, append-only
 state.json                    current state, counters, panels
 history.md                    chronological decision history, append-only
-states/*.md                  full state-end snapshots with UUIDv7 task ID, plan, role prompts and reports, and vote records
+states/*.md                  full stage-end snapshots with UUIDv7 task ID, plan, role prompts and reports, and vote records
 dispatches/*.md              exact persistent task, role prompt, and input content sent to each agent
 ```
 
-Each `state` or `override` transition writes one immutable Markdown snapshot for the state that ended. Status is `new` on first entry to a governance group, `rereview` when that group returns, and `close` from the fifth completed review onward. Snapshot command output includes the Markdown body so the orchestrator can show it in chat. Congress questions are shown verbatim to the President. A passed Congress plan proceeds to Shoura; after Shoura approves, The Authority Manager writes the complete execution plan, steps, dependencies, ownership, and required QA before developers start.
+At every stage-based TAC workflow stage end, `lx.mjs snapshot <ID>` writes one immutable Markdown snapshot before the next-stage approval gate. A later transition reuses it. Status is `new` on first entry to a governance group, `rereview` when that group returns, and `close` from the fifth completed review onward. Snapshot command output includes the full Markdown body for the chat. Congress questions and answers, agent reports, and vote totals are included. Never share one agent's report with another before the President explicitly approves. See [stage-snapshot.md](../../examples/stage-snapshot.md) for an example.
 
 Rules
 1. A new file for every proposal version, round, review, revision and execution milestone.
