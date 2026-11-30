@@ -19,7 +19,7 @@ Use `${CLAUDE_PLUGIN_ROOT}` for all role prompts, references, templates, and run
 
 ## Discussion and governance
 
-Keep discussion and role reports in chat until the President asks to finalize. At finalization, write one Markdown report; do not edit implementation files unless separately authorized. Any stage may ask questions and must wait for answers before finalizing. In every Congress round, each of its five members asks exactly two distinct, task-specific questions; show all ten grouped by role and wait for answers before analysis. Never share an agent's report with another before asking the President and receiving exact `start`. If denied, skip cross-review. Ask before sharing developer reports for integration or QA too. Members vote separately. Congress passes at 3/5; Shoura at 3/4 with no critical security or data-loss blocker.
+Keep discussion and role reports in chat until the President asks to finalize. At finalization, write one Markdown report; do not edit implementation files unless separately authorized. Any stage may ask questions and must wait for answers before finalizing. Each Congress member asks two distinct questions about assumptions, constraints, success measures, edge cases, and failure costs; show all ten and wait for answers. Agents analyze independently, separate facts from assumptions, test alternatives and failure paths, and state what evidence could change their view. Never share reports before asking the President and receiving exact `start`. If approved, challenge evidence and alternatives without forcing agreement. Discuss the draft with the President, resolve material questions, then vote separately. Congress passes at 3/5; Shoura at 3/4 with no critical security or data-loss blocker.
 
 ## Persistent workflows
 

@@ -5,7 +5,7 @@ description: Request Authority Manager advice on execution strategy and ownershi
 
 # Authority Manager consultation
 
-Resolve `agents/authority-manager.md` from the installed TAC plugin root, not the target repository. Dispatch one Antigravity subagent with that bundled role prompt. Keep the consultation active across chat turns: ask focused questions, incorporate answers, and continue until the President asks to finalize. Return execution strategy, task decomposition, ownership, risks, and sequencing.
+Resolve `agents/authority-manager.md` from the installed TAC plugin root, not the target repository. Dispatch one Antigravity subagent with that bundled role prompt. Keep the consultation active across chat turns. Ask about constraints and unresolved choices, then assess alternatives, dependencies, critical path, failure recovery, staffing, and validation evidence. Incorporate answers and continue until the President asks to finalize.
 
 The plugin root is two parent directories above the directory containing this installed `SKILL.md`.
 
