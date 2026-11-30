@@ -43,30 +43,46 @@ Invoke it in Claude Code:
 ### Codex CLI
 
 ```bash
-codex plugin marketplace add <OWNER>/<REPO>
-codex plugin add lx-congress@lx-congress
+codex plugin marketplace add elrefai99/The-Authority-Congress
+codex plugin marketplace upgrade lx-congress
 ```
 
-Invoke the primary bundled skill in Codex with `$tac`. `$lx-congress` remains a backward-compatible alias. Direct advisory consultations: `$tac-congress`, `$tac-shoura`, `$tac-authority`. Explicit Presidential override: `$tac-veto`.
+Open Codex, run `/plugins`, and install **LX Congress** from the marketplace. Invoke `$tac`; `$lx-congress` remains a backward-compatible alias. Direct consultations: `$tac-congress`, `$tac-shoura`, and `$tac-authority`. Explicit Presidential override: `$tac-veto`.
 
-**Codex agent-role limitation:** Codex plugins currently distribute bundled skills, but custom subagent TOML roles are still project/user configuration files, not plugin components. The Codex plugin install makes the workflow skill available; to enable the named 12 agent definitions for the full 5/4/6 workflow, clone this repository and run the installer below in the target project. Do not assume plugin installation alone registered the 12 custom agents.
+The plugin bundles all role prompts, workflows, templates, and runtime files. Native Codex subagents receive each role prompt at dispatch. TAC does not require project-local `.codex/agents`, `.agents/skills`, or an installed `.lx-congress/runtime`.
 
-## Enable Codex custom agents (required for full 5/4/6)
+### Upgrade from the project installer
 
-Requires Node.js 18+ and PowerShell. From a clone of this repository, build and install into your project:
+In each project where the legacy installer ran, remove its TAC-managed skills, agents, runtime, and kit. Keep `.lx-congress/records/` to preserve prior decisions.
+
+PowerShell:
 
 ```powershell
-npm install
-npm run build:codex
-.\scripts\install-codex.ps1 -TargetPath "C:\path\to\your-project"
+$skills = 'tac', 'tac-congress', 'tac-shoura', 'tac-authority', 'tac-veto', 'lx-congress'
+foreach ($name in $skills) {
+  Remove-Item -LiteralPath ".agents/skills/$name" -Recurse -Force -ErrorAction SilentlyContinue
+}
+$roles = 'product-analyst', 'software-architect', 'senior-engineer', 'security-reliability', 'devils-advocate', 'architecture-reviewer', 'code-quality-reviewer', 'security-reviewer', 'feasibility-reviewer', 'authority-manager', 'developer', 'qa-engineer'
+foreach ($name in $roles) {
+  Remove-Item -LiteralPath ".codex/agents/lx-$name.toml" -Force -ErrorAction SilentlyContinue
+}
+Remove-Item -LiteralPath '.lx-congress/runtime' -Recurse -Force -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath '.lx-congress/kit' -Recurse -Force -ErrorAction SilentlyContinue
 ```
 
-Codex discovers project skills under `.agents/skills/` and custom agents under `.codex/agents/`. The installer adds `$tac`, direct advisory skills, `$tac-veto`, and legacy `$lx-congress`. The installer refuses to overwrite existing managed destinations unless `-Force` is supplied. If you want six concurrent subagents, merge this into your existing `.codex/config.toml` (do not replace the file):
+Linux and macOS:
 
-```toml
-[agents]
-max_concurrent_threads_per_session = 6
+```bash
+for name in tac tac-congress tac-shoura tac-authority tac-veto lx-congress; do
+  rm -rf ".agents/skills/$name"
+done
+for name in product-analyst software-architect senior-engineer security-reliability devils-advocate architecture-reviewer code-quality-reviewer security-reviewer feasibility-reviewer authority-manager developer qa-engineer; do
+  rm -f ".codex/agents/lx-$name.toml"
+done
+rm -rf .lx-congress/runtime .lx-congress/kit
 ```
+
+Refresh the marketplace with the commands above. In Codex, open `/plugins`, remove the old LX Congress installation, then install LX Congress again. The marketplace source is this repository; install flow is managed by the Plugins UI.
 
 ## Build and test
 
@@ -96,10 +112,9 @@ Build outputs are generated under `dist/`. The marketplace-ready plugin packages
 .claude-plugin/marketplace.json   Claude Code marketplace catalog
 .agents/plugins/marketplace.json  Codex CLI marketplace catalog
 plugins/claude-code/              Claude Code plugin package
-plugins/codex/                    Codex plugin package
+plugins/codex/                    Self-contained Codex plugin package
 core/                             platform-neutral governance source
 adapters/                         platform-specific skill adapters
-scripts/install-codex.ps1         install Codex custom agent roles into a project
 build.mjs                         build both platform packages
 ```
 

@@ -1,13 +1,9 @@
-# LX Congress for Codex
+# TAC for Codex
 
-This package includes the Codex skill. Install the project-scoped named agents and runtime with the repository installer before using the complete 5/4/6 workflow.
+Install this plugin from the LX Congress marketplace. TAC bundles its skills, role prompts, governance references, templates, and runtime. It does not require project-local agent or skill installation.
 
-```powershell
-.scriptsinstall-codex.ps1 -TargetPath .
-```
+Upgrade from the legacy project installer by removing only TAC-managed project files, then refresh the marketplace and install LX Congress from `/plugins`. Leave `.lx-congress/records/` in place to preserve prior decisions.
 
-Then start Codex in the target project and invoke `$tac`. `$lx-congress` remains as a backward-compatible alias. Direct advisory commands: `$tac-congress`, `$tac-shoura`, `$tac-authority`; explicit Presidential override: `$tac-veto`.
+Full workflow: 5 Congress + 4 Shoura + 6 The Authority = 15 role instances. Approval thresholds remain 3/5 and 3/4. The President retains final authority and veto.
 
-The plugin manifest registers the skill; the installer places the 12 custom agent definitions under `.codex/agents/` because Codex discovers project-scoped custom agents there.
-
-Full workflow: 5 Congress + 4 Shoura + 6 The Authority = 15 subagent instances. Peak concurrent subagents: 6.
+See the repository README for platform-specific legacy cleanup commands.

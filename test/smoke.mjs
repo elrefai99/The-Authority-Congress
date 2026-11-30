@@ -35,6 +35,10 @@ assert.equal(manifest.version, packageVersion);
 assert.equal(manifest.$schema, 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json');
 assert.equal(fs.readdirSync(path.join(pluginRoot, 'agents')).filter((file) => file.endsWith('.md')).length, 12);
 
+const marketplace = readJson(path.join(root, '.agents', 'plugins', 'marketplace.json'));
+const listing = marketplace.plugins.find((plugin) => plugin.name === manifest.name);
+assert.equal(listing.source.path, './plugins/codex/lx-congress');
+
 for (const skill of skills) exists(path.join(pluginRoot, 'skills', skill, 'SKILL.md'));
 for (const file of ['agent-roster.md', 'dispatch-protocol.md', 'presidential.md', 'state-machine.md', 'tiers.md', 'voting-and-revision.md']) {
   exists(path.join(pluginRoot, 'references', file));
@@ -42,6 +46,18 @@ for (const file of ['agent-roster.md', 'dispatch-protocol.md', 'presidential.md'
 for (const file of ['lx.mjs', 'guard.mjs']) exists(path.join(pluginRoot, 'scripts', file));
 for (const role of registry.roles) exists(path.join(pluginRoot, 'agents', `${role.id}.md`));
 assert.equal(fs.existsSync(path.join(pluginRoot, 'codex-agents')), false);
+
+const distRoot = path.join(root, 'dist', 'codex', 'lx-congress');
+const listFiles = (directory, base = directory) => fs.readdirSync(directory, { withFileTypes: true })
+  .flatMap((entry) => entry.isDirectory()
+    ? listFiles(path.join(directory, entry.name), base)
+    : [path.relative(base, path.join(directory, entry.name))])
+  .sort();
+const packageFiles = listFiles(pluginRoot);
+assert.deepEqual(packageFiles, listFiles(distRoot));
+for (const file of packageFiles) {
+  assert.deepEqual(fs.readFileSync(path.join(pluginRoot, file)), fs.readFileSync(path.join(distRoot, file)));
+}
 
 for (const skill of skills) {
   const text = fs.readFileSync(path.join(pluginRoot, 'skills', skill, 'SKILL.md'), 'utf8');
