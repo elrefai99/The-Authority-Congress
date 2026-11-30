@@ -9,7 +9,7 @@ The user is the President. Congress proposes. Shoura reviews. The Authority exec
 
 ## Package resources
 
-This skill is self-contained. Resolve every resource from the installed directory containing this `SKILL.md`, never from the target repository. The plugin root is two directories above this skill. Read role prompts from `agents/<role>.md`, references from `references/`, templates from `templates/`, and runtime commands from `scripts/lx.mjs`.
+This skill is self-contained. Resolve every resource from the installed directory containing this `SKILL.md`, never from the target repository. The plugin root is two parent directories above the directory containing this `SKILL.md`. Read role prompts from `agents/<role>.md`, references from `references/`, templates from `templates/`, and runtime commands from `scripts/lx.mjs`.
 
 Use the host's native subagent delegation. Before each dispatch, read that role's complete prompt from the plugin package and include it in the subagent task. Spawn a separate subagent for each role and each Developer workstream. If subagents are unavailable, report the limitation; never simulate roles or votes.
 
