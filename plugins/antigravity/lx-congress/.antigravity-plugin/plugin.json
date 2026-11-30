@@ -1,0 +1,17 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "lx-congress",
+  "displayName": "TAC",
+  "version": "1.1.0",
+  "description": "Self-contained governance workflow: Congress proposes, Shoura reviews, The Authority executes, and the President decides.",
+  "logo": "assets/authority-congress-horizontal-2400.png",
+  "suggestedPrompts": [
+    "/tac review this proposal",
+    "/tac-congress analyze this plan",
+    "/tac-shoura review this plan"
+  ],
+  "author": {
+    "name": "Mohammed Elrefai"
+  },
+  "license": "MIT"
+}
