@@ -3,7 +3,7 @@
   "version": "1.1.0",
   "private": false,
   "type": "module",
-  "description": "Multi-agent software engineering governance for Claude Code and Codex",
+  "description": "Multi-agent software engineering governance for Claude Code, Codex, Antigravity, and Cursor",
   "engines": {
     "node": ">=18"
   },
@@ -11,6 +11,8 @@
     "build": "node build.mjs",
     "build:codex": "node build.mjs --target codex",
     "build:claude": "node build.mjs --target claude-code",
+    "build:antigravity": "node build.mjs --target antigravity",
+    "build:cursor": "node build.mjs --target cursor",
     "test": "node test/smoke.mjs"
   },
   "license": "MIT"

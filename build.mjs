@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // LX Congress generator: core/ + adapters/<target>/ -> dist/<target>/ (native plugin)
-// Usage: node build.mjs [--target claude-code|codex]
+// Usage: node build.mjs [--target claude-code|codex|antigravity|cursor]
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -28,10 +28,8 @@ for (const t of targets) {
   const outDir = path.join(here, 'dist', t);
   fs.rmSync(outDir, { recursive: true, force: true }); // only our own generated output
   const res = mod.build({ coreDir, adapterDir: path.join(here, 'adapters', t), outDir, version });
-  if (t === 'codex') {
-    const marketplacePackage = path.join(here, 'plugins', 'codex', 'lx-congress');
-    fs.rmSync(marketplacePackage, { recursive: true, force: true });
-    fs.cpSync(res.pluginRoot, marketplacePackage, { recursive: true });
-  }
+  const packageDir = path.join(here, 'plugins', t, 'lx-congress');
+  fs.rmSync(packageDir, { recursive: true, force: true });
+  fs.cpSync(res.pluginRoot, packageDir, { recursive: true });
   console.log(`built ${t}: ${res.agents} agents -> ${path.relative(here, res.pluginRoot)}`);
 }

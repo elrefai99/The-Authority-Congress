@@ -16,7 +16,7 @@ Read-only audits run in memory. Proposals, findings, votes, and reviews stay in 
 
 ## Installation
 
-TAC is distributed as a self-contained plugin for Codex CLI and Claude Code. Its skills, role prompts, protocols, templates, and runtime ship in the plugin; no installer or project-local setup is required.
+TAC ships self-contained plugins for Codex CLI, Claude Code, Google Antigravity, and Cursor. Skills, role prompts, protocols, templates, and runtime stay inside each plugin; TAC does not install files into target repositories.
 
 ### Codex CLI
 
@@ -34,6 +34,18 @@ claude plugin marketplace add elrefai99/The-Authority-Congress
 claude plugin install lx-congress@lx-congress
 ```
 
+### Google Antigravity
+
+Build and install the bundled plugin with the Antigravity CLI:
+
+```bash
+npm run build:antigravity
+agy plugin install ./plugins/antigravity/lx-congress
+```
+
+### Cursor
+
+Open **Customize → Plugins** and import this repository. The root `.cursor-plugin/marketplace.json` points to the bundled Cursor plugin.
 ## Quickstart
 
 In Codex, invoke the primary workflow with `$tac`:
@@ -46,7 +58,7 @@ $tac-authority Advise on implementation sequencing and ownership.
 $tac-veto Record my explicit decision to override proposal <ID> at <stage> because <reason>.
 ```
 
-`$tac-veto` acts only on an explicit Presidential instruction. In Claude Code, use the matching `/lx-congress:tac`, `/lx-congress:tac-congress`, `/lx-congress:tac-shoura`, `/lx-congress:tac-authority`, and `/lx-congress:tac-veto` skills. `$lx-congress` and `/lx-congress:run` remain compatibility aliases.
+`$tac-veto` acts only on an explicit Presidential instruction. In Claude Code, use the matching `/lx-congress:tac`, `/lx-congress:tac-congress`, `/lx-congress:tac-shoura`, `/lx-congress:tac-authority`, and `/lx-congress:tac-veto` skills. `$lx-congress` and `/lx-congress:run` remain compatibility aliases. In Antigravity and Cursor, invoke `/tac`, `/tac-congress`, `/tac-shoura`, `/tac-authority`, and `/tac-veto`.
 
 ## How It Works
 
@@ -89,7 +101,7 @@ Read-only work stays entirely in the conversation, including review findings and
 | Linux | Supported |
 | macOS | Supported |
 
-TAC uses Node.js 18 or newer and does not require a platform-specific shell. CI builds and runs smoke checks on Windows, Ubuntu, and macOS with Node.js 18, 20, and 22. Multi-agent workflows require native subagent support from the coding agent.
+TAC uses Node.js 18 or newer and does not require a platform-specific shell. CI builds and runs smoke checks on Windows, Ubuntu, and macOS with Node.js 18, 20, and 22. Multi-agent workflows use native subagents provided by each coding agent.
 
 ## Documentation
 
@@ -100,6 +112,9 @@ TAC uses Node.js 18 or newer and does not require a platform-specific shell. CI 
 - [Records and in-memory operation](core/workflow/records.md)
 - [Dispatch protocol](core/workflow/dispatch-protocol.md)
 - [Codex plugin package](plugins/codex/lx-congress/README.md)
+- [Claude Code plugin](plugins/claude-code/lx-congress/README.md)
+- [Antigravity plugin](plugins/antigravity/lx-congress/README.md)
+- [Cursor plugin](plugins/cursor/lx-congress/README.md)
 - [Repository guidance](AGENTS.md)
 
 ## Contributing
