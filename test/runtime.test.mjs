@@ -52,6 +52,28 @@ test('question gate rejects generic, shallow, overlapping, and unrelated questio
 
   write(
     'questions/product-analyst.md',
+    'QUESTION 1: Which API migration checks prove account data remains consistent, and how will rollback restore state if writes fail?\nQUESTION 2: How will rollback restore account state if concurrent API migration writes fail?\n'
+  );
+  result = run('check', '--dir', 'questions', '--expect', 'product-analyst', '--questions', '--context-file', 'idea.md');
+  assertRun(result, 1, 'multi-part question unexpectedly passed');
+
+  write(
+    'questions/product-analyst.md',
+    'QUESTION 1: Which API migration checks prove account data remains consistent during concurrent updates and rollback?\nQUESTION 2: How can API migration checks prove account data consistency during concurrent updates and rollback?\n'
+  );
+  result = run('check', '--dir', 'questions', '--expect', 'product-analyst', '--questions', '--context-file', 'idea.md');
+  assertRun(result, 1, 'repetitive questions unexpectedly passed');
+  assert.ok(JSON.parse(result.stdout).results[0].problems.some((problem) => problem.includes('overlap')));
+
+  write(
+    'questions/product-analyst.md',
+    'QUESTION 1: Which migration policy matters if systems change?\nQUESTION 2: What risk matters if systems change?\n'
+  );
+  result = run('check', '--dir', 'questions', '--expect', 'product-analyst', '--questions', '--context-file', 'idea.md');
+  assertRun(result, 1, 'generic low-context questions unexpectedly passed');
+
+  write(
+    'questions/product-analyst.md',
     'QUESTION 1: Which API migration checks prove account data remains consistent during concurrent updates and rollback?\nQUESTION 2: How will rollback restore account state if concurrent API migration writes fail?\nQUESTION 3: What acceptance measure detects data loss?\n'
   );
   result = run(
@@ -89,9 +111,9 @@ test('vote tally requires evidence, reasoning, objection resolutions, and preser
   const vote = (
     decision,
     addressed = 'OBJECTIONS_ADDRESSED: AR-02',
-    resolution = 'OBJECTION_RESOLUTION: AR-02 - Add rollback verification and preserve account migration state with evidence.'
+    resolution = 'OBJECTION_RESOLUTION: AR-02 - RESOLVED: Add rollback verification and preserve account migration state | EVIDENCE_REF: tests/migration.test.mjs#rollback'
   ) =>
-    `DECISION: ${decision}\nJUSTIFICATION: This decision follows the migration rollback risk and its impact on account data integrity.\nEVIDENCE: The plan includes concurrent update checks and a rollback test for migration state.\n${addressed}\n${resolution}\n`;
+    `DECISION: ${decision}\nJUSTIFICATION: Approve because migration rollback checks protect account data integrity.\nEVIDENCE: The rollback test covers concurrent update recovery.\nEVIDENCE_REF: tests/migration.test.mjs#rollback\n${addressed}\n${resolution}\n`;
   for (const agent of [
     'product-analyst',
     'software-architect',
@@ -107,6 +129,14 @@ test('vote tally requires evidence, reasoning, objection resolutions, and preser
   let result = run('tally', id, '--panel', 'congress', '--dir', voteDir, '--objections', 'AR-02');
   assertRun(result, 0, 'vote tally execution failed');
   assert.equal(JSON.parse(result.stdout).result, 'INCOMPLETE');
+
+  write(
+    `${voteDir}/devils-advocate.md`,
+    'DECISION: APPROVE\nJUSTIFICATION: The vote is supported by detailed migration considerations and thorough review of the proposal.\nEVIDENCE: The plan contains many relevant and convincing statements about migration safety and system quality.\nEVIDENCE_REF: the proposal\nOBJECTIONS_ADDRESSED: AR-02\nOBJECTION_RESOLUTION: AR-02 - RESOLVED: The concern is considered in the review and adequately addressed by the plan.\n'
+  );
+  result = run('tally', id, '--panel', 'congress', '--dir', voteDir, '--objections', 'AR-02');
+  assert.equal(JSON.parse(result.stdout).result, 'INCOMPLETE');
+  assert.ok(JSON.parse(result.stdout).invalid[0].problems.some((problem) => problem.includes('EVIDENCE_REF')));
 
   write(`${voteDir}/devils-advocate.md`, vote('REJECT', 'OBJECTIONS_ADDRESSED: none', ''));
   result = run('tally', id, '--panel', 'congress', '--dir', voteDir, '--objections', 'AR-02');
@@ -141,6 +171,39 @@ test('QA gate fails if any required command fails, even when another passes', ()
   assert.equal(JSON.parse(run('status', id).stdout).state.qaRecords[0].result, 'FAIL');
 });
 
+test('QA gate rejects missing logs, malformed command records, and failed acceptance criteria', () => {
+  const cases = [
+    {
+      name: 'missing log',
+      command: 'CMD: npm test | EXIT: 0 | LOG: logs/missing.log',
+      criterion: '| Unit tests | PASS | logs/missing.log |',
+      expected: 'LOG file missing',
+    },
+    {
+      name: 'malformed command record',
+      command: 'CMD: npm test | EXIT: zero | LOG: logs/pass.log',
+      criterion: '| Unit tests | PASS | logs/pass.log |',
+      expected: 'malformed CMD evidence line',
+    },
+    {
+      name: 'failed acceptance criterion',
+      command: 'CMD: npm test | EXIT: 0 | LOG: logs/pass.log',
+      criterion: '| Unit tests | FAIL | logs/pass.log |',
+      expected: 'acceptance criterion not passed',
+    },
+  ];
+  write('logs/pass.log', 'test output');
+  for (const entry of cases) {
+    write(
+      'qa-regression.md',
+      `DECISION: PASS\nFINDINGS: test evidence\nRISKS: none\nRECOMMENDATIONS: none\nREQUIRED_ACTIONS: none\n${entry.criterion}\n${entry.command}\n`
+    );
+    const result = run('check', 'qa-regression.md', '--qa');
+    assertRun(result, 1, `${entry.name} unexpectedly passed`);
+    assert.ok(JSON.parse(result.stdout).results[0].problems.some((problem) => problem.includes(entry.expected)));
+  }
+});
+
 test('workflow enforces transitions and Shoura rejection returns through revision to Congress', () => {
   const id = createProposal();
   const congress = [
@@ -152,7 +215,7 @@ test('workflow enforces transitions and Shoura rejection returns through revisio
   ];
   const shoura = ['architecture-reviewer', 'code-quality-reviewer', 'security-reviewer', 'feasibility-reviewer'];
   const voteFile = (decision, addressed = 'OBJECTIONS_ADDRESSED: none') =>
-    `DECISION: ${decision}\nJUSTIFICATION: This decision follows the plan evidence and the relevant implementation risks.\nEVIDENCE: The proposal defines acceptance checks, recovery behavior, and measurable outcomes.\n${addressed}\n`;
+    `DECISION: ${decision}\nJUSTIFICATION: Approve because plan controls address implementation and recovery risks.\nEVIDENCE: The proposal defines measurable acceptance checks and recovery behavior.\nEVIDENCE_REF: proposal-v1.md#acceptance\n${addressed}\n`;
   assertRun(run('state', id, '--to', 'SHOURA_REVIEW'), 1, 'illegal transition unexpectedly passed');
   for (const state of ['CONGRESS_DELIBERATION', 'CONGRESS_VOTING']) {
     assert.equal(transition(id, state), state);
@@ -198,12 +261,12 @@ test('Shoura vote threshold and blocker integrity remain enforced', () => {
   for (const agent of ['architecture-reviewer', 'code-quality-reviewer', 'security-reviewer', 'feasibility-reviewer']) {
     write(
       `${voteDir}/${agent}.md`,
-      `DECISION: APPROVE\nJUSTIFICATION: The design addresses this reviewer's assigned architecture and operational concerns.\nEVIDENCE: The plan identifies dependencies, acceptance checks, and failure recovery steps.\nOBJECTIONS_ADDRESSED: none\n`
+      `DECISION: APPROVE\nJUSTIFICATION: Approve because the design addresses architecture and operational concerns.\nEVIDENCE: The plan identifies dependencies, acceptance checks, and failure recovery steps.\nEVIDENCE_REF: proposal-v1.md#acceptance\nOBJECTIONS_ADDRESSED: none\n`
     );
   }
   write(
     `${voteDir}/security-reviewer.md`,
-    `DECISION: APPROVE\nJUSTIFICATION: The design addresses security and data integrity concerns in its planned checks.\nEVIDENCE: The plan includes security review and data-loss recovery tests.\nOBJECTIONS_ADDRESSED: none\nBLOCKER[security]: unresolved exposure\n`
+    `DECISION: APPROVE\nJUSTIFICATION: Approve because the design addresses security and data integrity concerns.\nEVIDENCE: The plan includes security review and data-loss recovery tests.\nEVIDENCE_REF: proposal-v1.md#security\nOBJECTIONS_ADDRESSED: none\nBLOCKER[security]: unresolved exposure\n`
   );
   const result = run('tally', id, '--panel', 'shoura', '--dir', voteDir, '--objections', 'none');
   assert.equal(JSON.parse(result.stdout).result, 'BLOCKED');

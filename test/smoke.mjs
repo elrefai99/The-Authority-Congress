@@ -99,7 +99,7 @@ const codexSkill = fs.readFileSync(path.join(root, 'adapters', 'codex', 'skills'
 assert.match(codexSkill, /Keep standalone audits, reviews, analysis, and advice in chat without project files/);
 assert.match(codexSkill, /replies exactly `start`/i);
 assert.match(codexSkill, /run `scripts\/lx\.mjs snapshot <ID> --next <STATE>`/);
-assert.match(codexSkill, /Congress members ask exactly two distinct, relevant, challenging questions each/);
+assert.match(codexSkill, /Congress members ask exactly two distinct, task-specific, challenging questions each/);
 assert.match(codexSkill, /challenge the evidence, failure paths, and strongest alternative/);
 assert.match(codexSkill, /Never share reports before asking the President/);
 assert.match(codexSkill, /Any stage may ask relevant questions/);
@@ -114,7 +114,7 @@ const claudeSkill = fs.readFileSync(path.join(root, 'adapters', 'claude-code', '
 assert.doesNotMatch(claudeSkill, /init --check|init --yes/);
 assert.match(claudeSkill, /replies exactly `start`/i);
 assert.match(claudeSkill, /run `scripts\/lx\.mjs snapshot <ID> --next <STATE>`/);
-assert.match(claudeSkill, /Each Congress member asks exactly two distinct, relevant, challenging questions/);
+assert.match(claudeSkill, /Each Congress member asks exactly two distinct, task-specific, challenging questions/);
 assert.match(claudeSkill, /test alternatives and failure paths/);
 assert.match(claudeSkill, /Never share reports before asking the President/);
 assert.match(claudeSkill, /Any stage may ask questions/);

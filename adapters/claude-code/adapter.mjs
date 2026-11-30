@@ -129,7 +129,7 @@ export function build({ coreDir, adapterDir, outDir, version }) {
     const file = path.join(pluginRoot, 'agents', `lx-${r.id}.md`);
     fs.writeFileSync(
       file,
-      `${fm}${body}\n\n${contract}\n\n## Claude file authorization\n\nOnly write project files after explicit Presidential authorization. This rule applies to every mode and overrides output-file requirements. Without authorization, return the report in your response and continue without records.\n\n## Claude in-memory mode\n\nFor READ_ONLY work, do not require OUTPUT_FILE. Return the report directly in your response using the required decision and findings structure.\n`
+      `${fm}${body}\n\n${contract}\n\n## File authorization and read-only mode\n\nCreate project files only after the President explicitly authorizes file creation. This rule applies in every mode and overrides OUTPUT_FILE. In READ_ONLY mode, or without authorization, return the role report in your response, do not create files or require OUTPUT_FILE, and continue when records are unavailable.\n`
     );
     written.push(path.relative(outDir, file));
   }
