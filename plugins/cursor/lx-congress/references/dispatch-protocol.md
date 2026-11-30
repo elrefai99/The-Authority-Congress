@@ -6,7 +6,7 @@ Persistent file mode uses short structured tasks and paths. `RP` means `.lx-cong
 
 For read-only work, set `MODE: READ_ONLY`, omit `OUTPUT_FILE`, and include the relevant task context directly in each role's prompt. Each role returns its finding or review in its response. Keep each report distinct in the conversation. Do not create files, require paths to reports, run file-based checks or tallies, or pause because records are absent. Count votes from returned decisions and preserve dissent in the conversation.
 
-Show every report as Markdown in chat. Surface every Congress question verbatim and wait for the President's answer before finalizing the plan. A passing Congress vote sends the consolidated plan to Shoura. When Shoura approves, The Authority Manager creates the full execution plan with ordered steps, dependencies, ownership, deliverables, acceptance criteria, and QA requirements before developer work starts. For persistent workflows, state snapshots include the bundled role prompt and all plan and agent report files available to that stage.
+Show every report as Markdown in chat. Any stage may ask the President clarifying questions; show them in chat and wait for answers before finalizing that stage. In every Congress round, each of the five members asks exactly two distinct, task-specific questions. Show all ten questions grouped by role and wait for the President's answers before analysis. Agents then review one another's analysis, discuss disagreements, and submit separate votes; do not replace independent votes with a simulated consensus. If answers reveal unresolved questions, ask those before the consolidated plan or vote. A passing Congress vote sends the consolidated plan to Shoura. When Shoura approves, The Authority Manager creates the full execution plan with ordered steps, dependencies, ownership, deliverables, acceptance criteria, and QA requirements before developer work starts. For persistent workflows, state snapshots include the questions and answers, discussion, bundled role prompts, all plan and agent reports available to that stage, and individual votes plus totals.
 
 ## Stage handoff gates
 
@@ -27,12 +27,13 @@ Common fields: `MODE`, `PROPOSAL_ID`, `OUTPUT_FILE`, `INPUTS` (paths), `FOCUS` (
 ## Congress
 | Step | Agents (parallel) | MODE | INPUTS | OUTPUT_FILE |
 |---|---|---|---|---|
-| Round A | panel | ANALYZE | `RP/proposal-v<N>.md` or `RP/idea.md` for v1 | `RP/congress/round-<RR>/analysis/<agent>.md` |
+| Questions | panel, exactly 2 per agent, every round | ASK | task and President context | `.../questions/<agent>.md` |
+| Round A | panel | ANALYZE | President's answers and `RP/proposal-v<N>.md` or `RP/idea.md` for v1 | `RP/congress/round-<RR>/analysis/<agent>.md` |
 | Round B | panel | CHALLENGE | every Round A file of the *other* agents, by path | `.../challenge/<agent>.md` |
 | Revision | panel | REVISE | `RP/shoura/review-<RR>.md` objections for the agent's domain, changed sections, current plan path | `.../revise/<agent>.md` |
 | Vote | panel | VOTE | consolidated plan path | `.../vote/<agent>.md` |
 
-The orchestrator (not an agent) consolidates Round A and B into `proposal-v<N>.md` from `templates/proposal.md`, mapping every finding ID in the disposition table.
+The orchestrator presents the ten questions in chat and waits for the President's answers. Each member then analyzes independently; Round B is a discussion across each other's findings. The orchestrator consolidates the discussion into `proposal-v<N>.md` from `templates/proposal.md`, maps every finding ID in the disposition table, resolves follow-up questions with the President, then requests separate votes.
 
 ## Shoura
 | Step | Agents (parallel) | MODE | INPUTS | OUTPUT_FILE |

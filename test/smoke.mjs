@@ -70,10 +70,20 @@ const codexSkill = fs.readFileSync(path.join(root, 'adapters', 'codex', 'skills'
 assert.match(codexSkill, /Do not create or require `\.lx-congress\/records\//);
 assert.match(codexSkill, /replies exactly `start`/i);
 assert.match(codexSkill, /Do not call `lx.mjs state --to <next state>` or dispatch/);
+assert.match(codexSkill, /In every Congress round, each of its five members asks exactly two distinct, task-specific questions/);
+assert.match(codexSkill, /discuss disagreements, and vote separately/);
+assert.match(codexSkill, /At any stage, ask the President relevant questions/);
 const claudeSkill = fs.readFileSync(path.join(root, 'adapters', 'claude-code', 'SKILL.md'), 'utf8');
 assert.doesNotMatch(claudeSkill, /init --check|init --yes/);
 assert.match(claudeSkill, /replies exactly `start`/i);
 assert.match(claudeSkill, /Do not call `lx.mjs state --to <next state>`/);
+assert.match(claudeSkill, /In every Congress round, each of its five members asks exactly two distinct, task-specific questions/);
+assert.match(claudeSkill, /discuss disagreements, and vote separately/);
+assert.match(claudeSkill, /Any stage may ask the President relevant questions/);
+const dispatch = fs.readFileSync(path.join(root, 'core', 'workflow', 'dispatch-protocol.md'), 'utf8');
+assert.match(dispatch, /exactly two distinct, task-specific questions/);
+assert.match(dispatch, /waits for the President's answers/);
+assert.match(fs.readFileSync(path.join(root, 'core', 'templates', 'congress-report.md'), 'utf8'), /Questions and President's answers/);
 for (const target of ['antigravity', 'cursor']) {
   const skill = fs.readFileSync(path.join(root, 'plugins', target, 'lx-congress', 'skills', 'tac', 'SKILL.md'), 'utf8');
   assert.match(skill, /replies exactly `start`/i);

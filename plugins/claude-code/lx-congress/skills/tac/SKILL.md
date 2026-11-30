@@ -15,7 +15,7 @@ Use `${CLAUDE_PLUGIN_ROOT}` for all role prompts, references, templates, and run
 
 ## Read-only and in-memory work
 
-Audits, reviews, analysis, and advice are read-only by default. Return every report as Markdown in chat. Do not create or require `.lx-congress/records/`, run write commands, or pause because records are absent. Pass the full task context and relevant reports to each subagent; collect each answer separately. Congress passes at 3/5; Shoura at 3/4 with no critical security or data-loss blocker. Congress questions go verbatim to the President.
+Audits, reviews, analysis, and advice are read-only by default. Return every report as Markdown in chat. Do not create or require `.lx-congress/records/`, run write commands, or pause because records are absent. Pass the full task context and relevant reports to each subagent; collect each answer separately. Any stage may ask the President relevant questions and must wait for answers before finalizing. In every Congress round, each of its five members asks exactly two distinct, task-specific questions; show all ten grouped by role and wait for the President's answers before analysis. Members then review one another's analyses, discuss disagreements, and vote separately. Resolve follow-up questions with the President before finalizing the proposal or vote. Congress passes at 3/5; Shoura at 3/4 with no critical security or data-loss blocker.
 
 ## Persistent workflows
 

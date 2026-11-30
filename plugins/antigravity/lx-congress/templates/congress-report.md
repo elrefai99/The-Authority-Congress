@@ -3,6 +3,13 @@
 ## Mode of this round
 Initial deliberation / Revision after Shoura review {{N}}.
 
+## Questions and President's answers
+| Agent | Question 1 | Question 2 | President's answers |
+|---|---|---|---|
+
+## Agent discussion
+Record cross-review, disagreements, and resolutions before the vote.
+
 ## Round A: independent analyses
 | Agent | Decision | Output file | Top risks |
 |---|---|---|---|
