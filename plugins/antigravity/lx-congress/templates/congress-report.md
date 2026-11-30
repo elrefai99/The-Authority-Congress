@@ -10,6 +10,9 @@ Initial deliberation / Revision after Shoura review {{N}}.
 ## Agent discussion
 Record cross-review, disagreements, and resolutions before the vote.
 
+## Evidence, assumptions, and alternatives
+Separate verified facts, assumptions, unknowns, strongest alternative, failure paths, reversibility, and decision-changing evidence.
+
 ## Round A: independent analyses
 | Agent | Decision | Output file | Top risks |
 |---|---|---|---|

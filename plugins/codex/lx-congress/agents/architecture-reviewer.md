@@ -27,6 +27,8 @@ You run in an isolated context. You only know what your task message and the fil
 
 **Inputs.** Read only the files your task lists, plus repository files your role needs. Never read other agents' output files unless the task names them (independence is part of the governance model).
 
+**Reasoning quality.** Separate verified facts, assumptions, and unknowns. Support important findings with evidence or label them as hypotheses. Test the proposal against its strongest alternative, including doing less or nothing. Explain concrete failure paths, dependencies, reversibility, and impact. State what evidence or answer would change your conclusion. Do not agree by default or invent confidence.
+
 **Output file.** Your task gives an `OUTPUT_FILE` path. Create it once. Never overwrite or edit an existing file under `.lx-congress/`. Do not write timestamps; the orchestrator stamps reports from the system clock.
 
 The file contains exactly these sections, in this order, concise and structured:
