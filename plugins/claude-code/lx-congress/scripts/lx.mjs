@@ -150,7 +150,8 @@ function writeStateRecord(id, st, ended, next) {
   const safeState = ended.toLowerCase().replaceAll('_', '-');
   const file = path.join(dir, `${now.iso.slice(0, 10)}-${st.taskId}-${String(st.stateRecordCount).padStart(3, '0')}-${safeState}-${status}.md`);
   const docs = collectMarkdown(propDir(id));
-  const plan = docs.filter((doc) => /(^|\/)(idea|proposal-v\d+)\.md$/.test(doc.name));
+  const originalRequest = docs.find((doc) => /(^|\/)idea\.md$/.test(doc.name));
+  const plan = docs.filter((doc) => /(^|\/)proposal-v\d+\.md$/.test(doc.name));
   const agentDocs = docs.filter((doc) => /\/(congress|shoura|revisions|authority|dispatches)\//.test(`/${doc.name}`));
   const voteRecord = JSON.stringify(st.voteRecords || [], null, 2);
   const section = (title, items) => `## ${title}\n\n${items.length ? items.map((item) => `### ${item.name}\n\n${item.text.trim()}`).join('\n\n') : 'No records yet.'}\n`;
@@ -171,6 +172,7 @@ function writeStateRecord(id, st, ended, next) {
     `- Status: ${status}`,
     `- Review count: ${st.reviewCount}`,
     '',
+    section("President's original request", originalRequest ? [originalRequest] : [{ name: 'Task title', text: st.title }]),
     section('Full plan', plan),
     section('Agent vision and reports', [...rolePrompts.values(), ...agentDocs]),
     '## Vote total and record',

@@ -11,6 +11,10 @@
 - Status: new
 - Review count: 1
 
+## President's original request
+
+Add search to account and notification settings. Use the existing settings route. Keep search local and respect current permissions. Support keyboard navigation and a 360 px viewport. Congress should ask clarifying questions, plan the change, and vote before Shoura review.
+
 ## Full plan
 
 ### proposal-v1.md

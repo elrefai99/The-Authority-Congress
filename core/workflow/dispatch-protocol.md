@@ -19,7 +19,7 @@ Before each new governance stage, finish and display the completed stage report 
 - Shoura rejection or revision to Congress: Shoura snapshot and revised plan.
 
 For read-only work, pass the exact Markdown report in chat. Do not create project files.
-Before each persistent dispatch, write a `dispatch` report with `lx.mjs report <ID> --kind dispatch --stage <stage> --round <round> --agents <role> --refs <input-paths> --body-file <file|->`. Its body must preserve the exact task message, bundled role prompt, and full contents of every input sent. This creates a per-agent dispatch record included in the next state snapshot. Read-only dispatch remains in chat.
+Before the first dispatch, save the President's initial request verbatim with `lx.mjs report <ID> --kind idea --body-file <file|->`. Before each persistent dispatch, write a `dispatch` report with `lx.mjs report <ID> --kind dispatch --stage <stage> --round <round> --agents <role> --refs <input-paths> --body-file <file|->`. Its body must preserve the exact task message, bundled role prompt, and full contents of every input sent. This creates a per-agent dispatch record included in the next state snapshot. Read-only standalone dispatch remains in chat.
 
 
 In file paths `<agent>` is the role id without the `lx-` prefix (for example `software-architect.md`); `lx.mjs check` and `lx.mjs tally` look for exactly those names. Developer files are named by task ID.

@@ -92,6 +92,8 @@ assert.match(example, /## Vote total and record/);
 const runtime = fs.readFileSync(path.join(root, 'core', 'runtime', 'lx.mjs'), 'utf8');
 assert.match(runtime, /commands\.snapshot/);
 assert.match(runtime, /pendingSnapshot\?\.state === from/);
+assert.match(runtime, /President's original request/);
+assert.match(example, /## President's original request/);
 for (const target of ['codex', 'antigravity', 'cursor']) {
   const skill = fs.readFileSync(path.join(root, 'plugins', target, 'lx-congress', 'skills', 'tac', 'SKILL.md'), 'utf8');
   assert.match(skill, /replies exactly `start`/i);
