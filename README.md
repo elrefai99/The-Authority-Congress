@@ -1,59 +1,115 @@
-# LX Congress
+<div align="center">
+  <p><strong>TAC</strong></p>
+  <h1>The Authority Congress</h1>
+  <p><strong>The President governs. Congress proposes. Shoura reviews. The Authority executes.</strong></p>
+  <p>
+    <a href="#installation">Install</a> ·
+    <a href="#quickstart">Quickstart</a> ·
+    <a href="#documentation">Documentation</a> ·
+    <a href="https://github.com/elrefai99/The-Authority-Congress">Website</a>
+  </p>
+</div>
 
-**A multi-agent software engineering governance system for Claude Code and OpenAI Codex.**
+TAC is a governance workflow for coding agents. It moves engineering work through independent analysis, adversarial review, controlled implementation, QA, and a final decision by the President: you.
 
-> The President governs. Congress proposes. Shoura reviews. The Authority executes.
+Read-only audits run in memory. Proposals, findings, votes, and reviews stay in the conversation. TAC does not create target-project files unless you explicitly authorize file creation.
 
-LX Congress provides independent analysis, adversarial review, recorded voting, mandatory revision loops, controlled implementation, independent QA, and final Presidential acceptance.
+## Installation
 
-## Full workflow: 15 subagent instances
-
-| Institution | Agents | Approval / responsibility |
-|---|---:|---|
-| Congress | **5** | Product Analyst, Software Architect, Senior Engineer, Security & Reliability Engineer, Devil's Advocate. Passes at 3/5. |
-| Shoura Council | **4** | Architecture, Code Quality, Security, and Feasibility Reviewers. Passes at 3/4; critical unresolved security/data-loss blockers prevent approval. |
-| The Authority | **6** | 1 Manager + 4 separately spawned Developers + 1 independent QA Engineer. |
-| **Total** | **15** | Three sequential stages; peak concurrent subagents is 6. |
-
-The four Developers are four distinct subagent instances, not one Developer receiving four tasks. Simple and medium tiers may use reduced panels; an explicitly requested full workflow always uses 5/4/6.
-
-## Install from the GitHub marketplace
-
-After this repository is public, replace `<OWNER>/<REPO>` with its GitHub owner/repository slug.
-
-### Claude Code
-
-```bash
-claude plugin marketplace add <OWNER>/<REPO>
-claude plugin install lx-congress@lx-congress
-```
-
-Invoke it in Claude Code:
-
-```text
-/lx-congress:tac init
-/lx-congress:tac <your task>
-/lx-congress:tac-congress
-/lx-congress:tac-shoura
-/lx-congress:tac-authority
-/lx-congress:tac-veto <ID> ...
-# Legacy alias: /lx-congress:run <your task>
-```
+TAC is distributed as a self-contained plugin for Codex CLI and Claude Code. Its skills, role prompts, protocols, templates, and runtime ship in the plugin; no installer or project-local setup is required.
 
 ### Codex CLI
+
+Add the marketplace, refresh it, then install **LX Congress** from Codex’s `/plugins` browser:
 
 ```bash
 codex plugin marketplace add elrefai99/The-Authority-Congress
 codex plugin marketplace upgrade lx-congress
 ```
 
-Open Codex, run `/plugins`, and install **LX Congress** from the marketplace. Invoke `$tac`; `$lx-congress` remains a backward-compatible alias. Direct consultations: `$tac-congress`, `$tac-shoura`, and `$tac-authority`. Explicit Presidential override: `$tac-veto`.
+### Claude Code
 
-The plugin bundles all role prompts, workflows, templates, and runtime files. Native Codex subagents receive each role prompt at dispatch. TAC does not require project-local `.codex/agents`, `.agents/skills`, or an installed `.lx-congress/runtime`.
+```bash
+claude plugin marketplace add elrefai99/The-Authority-Congress
+claude plugin install lx-congress@lx-congress
+```
 
-### Upgrade from the project installer
+## Quickstart
 
-In each project where the legacy installer ran, remove its TAC-managed skills, agents, runtime, and kit. Keep `.lx-congress/records/` to preserve prior decisions.
+In Codex, invoke the primary workflow with `$tac`:
+
+```text
+$tac Review the authentication flow for security and reliability risks.
+$tac-congress Analyze this proposal and identify trade-offs.
+$tac-shoura Review this proposal for blockers and missing requirements.
+$tac-authority Advise on implementation sequencing and ownership.
+$tac-veto Record my explicit decision to override proposal <ID> at <stage> because <reason>.
+```
+
+`$tac-veto` acts only on an explicit Presidential instruction. In Claude Code, use the matching `/lx-congress:tac`, `/lx-congress:tac-congress`, `/lx-congress:tac-shoura`, `/lx-congress:tac-authority`, and `/lx-congress:tac-veto` skills. `$lx-congress` and `/lx-congress:run` remain compatibility aliases.
+
+## How It Works
+
+| Role | Members | Responsibility |
+|---|---:|---|
+| President | You | Set goals and scope, decide at governance gates, accept delivery, or explicitly veto a decision. |
+| Congress | 5 | Analyze requirements, architecture, feasibility, security, and counterarguments. Passes with 3/5 approvals in the full workflow. |
+| Shoura | 4 | Review architecture, code quality, security, and feasibility. Passes with 3/4 approvals and no unresolved critical security or data-loss blocker. |
+| The Authority | 6 | One Manager, four separate Developers with distinct ownership, and one independent QA Engineer. |
+
+Simple and medium work may use smaller panels. TAC labels the full workflow only when it uses all 5 Congress roles, 4 Shoura roles, and 6 Authority instances.
+
+## Workflow and Governance
+
+1. **Frame the work.** TAC classifies scope and selects a simple, medium, or full workflow.
+2. **Congress proposes.** Members analyze and challenge the proposal independently. Congress votes; the full panel needs 3 of 5 approvals.
+3. **Shoura reviews.** Reviewers identify objections and blockers. The full panel needs 3 of 4 approvals. An unresolved critical security or data-loss blocker prevents approval.
+4. **Revise when needed.** A Shoura rejection or revision request returns the proposal to Congress. Congress addresses findings, creates a new proposal version, and votes again before Shoura reviews it.
+5. **The Authority executes.** After Shoura approval, the Manager coordinates separate Developer workstreams. Independent QA runs relevant checks and reports actual evidence.
+6. **The President decides.** You accept, reject, request changes, or request more testing. Only an explicit instruction can override a vote or skip a governance stage.
+
+Read-only work stays entirely in the conversation, including review findings and proposal revisions. TAC does not pause because records are unavailable. Persistent reports or other project files require your explicit authorization; TAC keeps the governance model and vote thresholds in either mode.
+
+## Skills
+
+| Skill | Use it for | Codex |
+|---|---|---|
+| [TAC](plugins/codex/lx-congress/skills/tac/SKILL.md) | Full governance workflow | `$tac` |
+| [Congress](plugins/codex/lx-congress/skills/tac-congress/SKILL.md) | Independent proposal analysis | `$tac-congress` |
+| [Shoura](plugins/codex/lx-congress/skills/tac-shoura/SKILL.md) | Independent proposal review | `$tac-shoura` |
+| [Authority](plugins/codex/lx-congress/skills/tac-authority/SKILL.md) | Execution strategy and ownership advice | `$tac-authority` |
+| [Presidential veto](plugins/codex/lx-congress/skills/tac-veto/SKILL.md) | Record an explicit override | `$tac-veto` |
+| [LX Congress alias](plugins/codex/lx-congress/skills/lx-congress/SKILL.md) | Backward-compatible TAC workflow | `$lx-congress` |
+
+## Cross-Platform Support
+
+| Platform | Status |
+|---|---|
+| Windows | Supported |
+| Linux | Supported |
+| macOS | Supported |
+
+TAC uses Node.js 18 or newer and does not require a platform-specific shell. CI builds and runs smoke checks on Windows, Ubuntu, and macOS with Node.js 18, 20, and 22. Multi-agent workflows require native subagent support from the coding agent.
+
+## Documentation
+
+- [Role roster](core/shared/agent-roster.md)
+- [Workflow tiers](core/workflow/tiers.md)
+- [Voting and revision loop](core/workflow/voting-and-revision.md)
+- [Workflow state machine](core/workflow/state-machine.md)
+- [Records and in-memory operation](core/workflow/records.md)
+- [Dispatch protocol](core/workflow/dispatch-protocol.md)
+- [Codex plugin package](plugins/codex/lx-congress/README.md)
+- [Repository guidance](AGENTS.md)
+
+## Contributing
+
+Keep platform-neutral rules in `core/` and host-specific behavior in `adapters/`. After changes, run `npm run build` and `npm test`; include both results in your pull request.
+
+<details>
+<summary>Remove files from the legacy project installer</summary>
+
+Run these commands from each target project where the old installer ran. They remove TAC-managed skills, agent definitions, runtime, and kit. They preserve `.lx-congress/records/`.
 
 PowerShell:
 
@@ -82,87 +138,10 @@ done
 rm -rf .lx-congress/runtime .lx-congress/kit
 ```
 
-Refresh the marketplace with the commands above. In Codex, open `/plugins`, remove the old LX Congress installation, then install LX Congress again. The marketplace source is this repository; install flow is managed by the Plugins UI.
+After cleanup, refresh the marketplace with the install commands above. In Codex `/plugins`, remove the old LX Congress install and install it again.
 
-## Build and test
-
-Requires Node.js 18+; no third-party dependencies are required.
-
-```bash
-npm run build
-npm test
-```
-
-Build outputs are generated under `dist/`. The marketplace-ready plugin packages are under `plugins/`.
-
-## Governance rules
-
-- Congress requires 3/5 approval; Shoura requires 3/4.
-- A Shoura rejection or revision request returns to Congress; no direct jump to implementation.
-- The Authority is exactly six agents in the full workflow: one Manager, four separate Developers, and one independent QA Engineer.
-- The President hears all agents and retains final authority and explicit veto/override powers. Every override is recorded.
-- Read-only audits keep proposals, findings, votes, reviews, and delivery summaries in the conversation without project files. Persistent timestamped records under `.lx-congress/records/proposals/<ID>/` require explicit authorization.
-- Records are append-only; old reports are never overwritten.
-- Tests and QA evidence must be real. No fabricated agent activity, votes, timestamps, or results.
-- Token efficiency is built in through task tiers, parallel independent work, focused context, and delta-only revisions.
-
-## Repository layout
-
-```text
-.claude-plugin/marketplace.json   Claude Code marketplace catalog
-.agents/plugins/marketplace.json  Codex CLI marketplace catalog
-plugins/claude-code/              Claude Code plugin package
-plugins/codex/                    Self-contained Codex plugin package
-core/                             platform-neutral governance source
-adapters/                         platform-specific skill adapters
-build.mjs                         build both platform packages
-```
-
-
-## Platform Compatibility
-
-TAC supports Windows, Linux, and macOS.
-
-| Platform | Status |
-|---|---|
-| Windows | Supported |
-| Linux | Supported |
-| macOS | Supported |
-
-### Requirements
-
-- Node.js 18+
-- Codex CLI or Claude Code
-- Native subagent capabilities for multi-agent workflows
-
-### Cross-platform design
-
-TAC uses:
-
-- Node.js ES modules
-- `node:fs` for filesystem operations
-- `node:path` for platform-independent paths
-- `node:process` for process information
-- `node:url` for module-relative paths
-
-TAC does not require PowerShell, Bash, or a platform-specific shell for its runtime.
-
-### Development tests
-
-Run:
-
-```bash
-npm run build
-npm test
-```
-
-GitHub Actions validates builds and smoke tests on Windows, Linux, and macOS.
-
-
-## Verification status
-
-Run `npm test` to validate the source registry and generated packages. A live end-to-end run still requires testing inside the installed Claude Code and Codex versions, including named subagent discovery, parallel dispatch, permissions, and the complete 5/4/6 roster. Do not claim a live 15-agent run until that test has actually been performed.
+</details>
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+See [LICENSE](LICENSE).
