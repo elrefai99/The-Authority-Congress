@@ -4,6 +4,7 @@
 // Judgment stays with the agents; this script never decides what a finding means.
 import fs from 'node:fs';
 import path from 'node:path';
+import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const SELF = fileURLToPath(import.meta.url);
@@ -32,7 +33,7 @@ function findRoot() {
   if (process.env.CLAUDE_PROJECT_DIR) return path.resolve(process.env.CLAUDE_PROJECT_DIR);
   let dir = process.cwd();
   for (;;) {
-    if (fs.existsSync(path.join(dir, '.lx-congress')) || fs.existsSync(path.join(dir, '.git'))) return dir;
+    if (fs.existsSync(path.join(dir, '.git'))) return dir;
     const up = path.dirname(dir);
     if (up === dir) return process.cwd();
     dir = up;
@@ -41,6 +42,7 @@ function findRoot() {
 const ROOT = findRoot();
 const LX_DIR = path.join(ROOT, '.lx-congress');
 const PROPOSALS = path.join(LX_DIR, 'records', 'proposals');
+const ROLE_PROMPTS = path.resolve(SELF_DIR, '..', 'agents');
 
 const pad = (n, w = 2) => String(n).padStart(w, '0');
 function isoNow() {
@@ -53,6 +55,16 @@ function isoNow() {
   let tz = 'unknown';
   try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'unknown'; } catch { /* keep unknown */ }
   return { iso: local + offStr, tz: `${tz} (UTC${offStr})` };
+}
+
+function uuidV7() {
+  const bytes = randomBytes(16);
+  let ms = BigInt(Date.now());
+  for (let i = 5; i >= 0; i--) { bytes[i] = Number(ms & 0xffn); ms >>= 8n; }
+  bytes[6] = (bytes[6] & 0x0f) | 0x70;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = bytes.toString('hex');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
 const CONGRESS = ['product-analyst', 'software-architect', 'senior-engineer', 'security-reliability', 'devils-advocate'];
@@ -108,6 +120,67 @@ function appendHistory(id, actor, event) {
   const f = path.join(propDir(id), 'history.md');
   fs.appendFileSync(f, `- ${isoNow().iso} | ${actor} | ${event}\n`);
 }
+function stateGroup(state) {
+  if (state.startsWith('CONGRESS')) return 'Congress';
+  if (state.startsWith('SHOURA') || state === 'REVISION_REQUIRED') return 'Shoura';
+  if (['AUTHORITY', 'QA_VALIDATION', 'QA_FAILED', 'AUTHORITY_REVIEW'].includes(state)) return 'Authority';
+  return 'President';
+}
+function collectMarkdown(dir) {
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const file = path.join(dir, entry.name);
+    if (entry.isDirectory()) return entry.name === 'states' ? [] : collectMarkdown(file);
+    return entry.isFile() && entry.name.endsWith('.md') ? [{ file, name: rel(file), text: fs.readFileSync(file, 'utf8') }] : [];
+  });
+}
+function writeStateRecord(id, st, ended, next) {
+  const dir = path.join(propDir(id), 'states');
+  fs.mkdirSync(dir, { recursive: true });
+  st.taskId ||= uuidV7();
+  st.stageVisits ||= {};
+  st.voteRecords ||= [];
+  st.reviewCount ||= 0;
+  st.stateRecordCount ||= 0;
+  const now = isoNow(); const group = stateGroup(ended);
+  st.stateRecordCount++;
+  if (st.lastRecordGroup !== group) st.stageVisits[group] = (st.stageVisits[group] || 0) + 1;
+  st.lastRecordGroup = group;
+  if (['CONGRESS_VOTING', 'SHOURA_VOTING', 'AUTHORITY_REVIEW'].includes(ended)) st.reviewCount++;
+  const status = st.reviewCount >= 5 ? 'close' : (st.stageVisits[group] === 1 ? 'new' : 'rereview');
+  const safeState = ended.toLowerCase().replaceAll('_', '-');
+  const file = path.join(dir, `${now.iso.slice(0, 10)}-${st.taskId}-${String(st.stateRecordCount).padStart(3, '0')}-${safeState}-${status}.md`);
+  const docs = collectMarkdown(propDir(id));
+  const plan = docs.filter((doc) => /(^|\/)(idea|proposal-v\d+)\.md$/.test(doc.name));
+  const agentDocs = docs.filter((doc) => /\/(congress|shoura|revisions|authority|dispatches)\//.test(`/${doc.name}`));
+  const voteRecord = JSON.stringify(st.voteRecords || [], null, 2);
+  const section = (title, items) => `## ${title}\n\n${items.length ? items.map((item) => `### ${item.name}\n\n${item.text.trim()}`).join('\n\n') : 'No records yet.'}\n`;
+  const rolePrompts = new Map();
+  for (const doc of agentDocs) {
+    const role = doc.text.match(/^participants: \[([^\]]+)\]/m)?.[1].split(',')[0].trim() || path.basename(doc.name, '.md');
+    const prompt = path.join(ROLE_PROMPTS, `${role}.md`);
+    if (!rolePrompts.has(role) && fs.existsSync(prompt)) rolePrompts.set(role, { name: `agents/${role}.md`, text: fs.readFileSync(prompt, 'utf8') });
+  }
+  const body = [
+    `# State record: ${group}`,
+    '',
+    `- Date: ${now.iso} (${now.tz})`,
+    `- Task ID: ${st.taskId}`,
+    `- Proposal ID: ${id}`,
+    `- State ended: ${ended}`,
+    `- Next state: ${next}`,
+    `- Status: ${status}`,
+    `- Review count: ${st.reviewCount}`,
+    '',
+    section('Full plan', plan),
+    section('Agent vision and reports', [...rolePrompts.values(), ...agentDocs]),
+    '## Vote total and record',
+    '',
+    `\`\`\`json\n${voteRecord}\n\`\`\``,
+    '',
+  ].join('\n');
+  writeNew(file, body);
+  return { file: rel(file), content: body, status };
+}
 const rel = (p) => path.relative(ROOT, p).split(path.sep).join('/');
 const listOf = (v) => (v === undefined || v === true || v === '' ? [] : String(v).split(',').map((s) => s.trim()).filter(Boolean));
 
@@ -142,14 +215,14 @@ commands.new = ({ pos, flags }) => {
   for (const sub of ['congress', 'shoura', 'revisions', 'authority', 'presidential']) fs.mkdirSync(path.join(dir, sub), { recursive: true });
   const now = isoNow();
   const st = {
-    id, title, tier, state: 'DRAFT', version: 0,
+    id, taskId: uuidV7(), title, tier, state: 'DRAFT', version: 0,
     counters: { congress: 0, shoura: 0, revision: 0, progress: 0, overrides: 0 },
-    panels: { congress, shoura, developers },
+    panels: { congress, shoura, developers }, stageVisits: {}, reviewCount: 0, stateRecordCount: 0, voteRecords: [],
     createdAt: now.iso, updatedAt: now.iso, timezone: now.tz,
   };
   fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify(st, null, 2) + '\n');
   fs.writeFileSync(path.join(dir, 'history.md'), `# Decision history: ${id}\n\nAppend-only. One line per state transition, override or milestone.\n\n- ${now.iso} | orchestrator | created "${title}" tier=${tier}\n`);
-  out({ id, dir: rel(dir), tier, panels: st.panels });
+  out({ id, taskId: st.taskId, dir: rel(dir), tier, panels: st.panels });
 };
 
 commands.state = ({ pos, flags }) => {
@@ -167,9 +240,10 @@ commands.state = ({ pos, flags }) => {
   if (!ok) die(`illegal transition ${from} -> ${to}. Allowed: ${[...(TRANSITIONS[from] || []), 'EXECUTION_PAUSED', 'EXECUTION_CANCELLED'].join(', ')}. Use "override" only on explicit Presidential instruction.`);
   st.state = to;
   if (from === 'EXECUTION_PAUSED') delete st.pausedFrom;
+  const record = writeStateRecord(id, st, from, to);
   writeState(id, st);
   appendHistory(id, actor, `${from} -> ${to}${reason}`);
-  out(st);
+  out({ ...st, stateRecord: record });
 };
 
 commands.round = ({ pos }) => {
@@ -213,7 +287,7 @@ function header(st, kind, f, fileRel) {
 
 commands.report = async ({ pos, flags }) => {
   const id = pos[0]; const kind = flags.kind; const st = readState(id); const dir = propDir(id);
-  if (!kind) die('usage: report <id> --kind idea|proposal|congress|shoura|revision|progress|plan|qa|delivery --body-file <file|-> [--agents a,b] [--refs p1,p2] [--stage S] [--status S]');
+  if (!kind) die('usage: report <id> --kind idea|proposal|dispatch|congress|shoura|revision|progress|plan|qa|delivery --body-file <file|-> [--agents a,b] [--refs p1,p2] [--stage S] [--status S]');
   if (!flags['body-file']) die('--body-file is required (use - for stdin)');
   const body = flags['body-file'] === '-' ? fs.readFileSync(0, 'utf8') : fs.readFileSync(String(flags['body-file']), 'utf8');
   const N = (n) => pad(n);
@@ -225,6 +299,12 @@ commands.report = async ({ pos, flags }) => {
   let file;
   if (kind === 'idea') file = path.join(dir, 'idea.md');
   else if (kind === 'proposal') { st.version += 1; file = path.join(dir, `proposal-v${st.version}.md`); }
+  else if (kind === 'dispatch') {
+    const agents = listOf(flags.agents);
+    if (agents.length !== 1 || !flags.stage || flags.stage === true) die('dispatch reports require --stage and exactly one --agents role');
+    const slug = (value) => String(value).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-|-$/g, '');
+    file = path.join(dir, 'dispatches', `${slug(flags.stage)}-${slug(flags.round || '01')}-${slug(agents[0])}.md`);
+  }
   else if (kind === 'congress') { if (!st.counters.congress) die('run "round <id> congress" first'); file = path.join(dir, 'congress', `round-${N(st.counters.congress)}.md`); }
   else if (kind === 'shoura') { if (!st.counters.shoura) die('run "round <id> shoura" first'); file = path.join(dir, 'shoura', `review-${N(st.counters.shoura)}.md`); }
   else if (kind === 'revision') { if (!st.counters.revision) die('run "round <id> revision" first'); file = path.join(dir, 'revisions', `revision-${N(st.counters.revision)}.md`); }
@@ -268,7 +348,11 @@ commands.tally = ({ pos, flags }) => {
   if (missing.length || invalid.length) result = 'INCOMPLETE';
   else if (panel === 'shoura' && blockers.length) result = 'BLOCKED';
   else result = counts.APPROVE >= threshold ? 'PASS' : 'FAIL';
-  out({ panel, size: expect.length, threshold, counts, votes, missing, invalid, blockers, result });
+  const resultRecord = { panel, round: panel === 'congress' ? st.counters.congress : st.counters.shoura, size: expect.length, threshold, counts, votes, missing, invalid, blockers, result, recordedAt: isoNow().iso };
+  st.voteRecords.push(resultRecord);
+  writeState(id, st);
+  appendHistory(id, 'orchestrator', `${panel} vote tally: ${result} (${counts.APPROVE || 0}/${expect.length})`);
+  out(resultRecord);
 };
 
 commands.check = ({ pos, flags }) => {
@@ -313,9 +397,10 @@ commands.override = ({ flags, pos }) => {
   if (!fs.existsSync(file)) fs.writeFileSync(file, `# Presidential decisions: ${id}\n\nAppend-only record of every PRESIDENTIAL_OVERRIDE.\n`);
   fs.appendFileSync(file, `\n## PRESIDENTIAL_OVERRIDE ${n}\n\n- Date and time: ${now.iso} (${now.tz})\n- Stage being overridden: ${flags.stage}\n- Original decision: ${flags.original}\n- Presidential instruction: ${flags.instruction}\n- Reason (if provided): ${flags.reason && flags.reason !== true ? flags.reason : 'not provided'}\n- Next authorized action: ${flags.next && flags.next !== true ? flags.next : `Continue at ${to}`}\n`);
   const from = st.state; st.counters.overrides = n; st.state = to; delete st.pausedFrom;
+  const stateRecord = writeStateRecord(id, st, from, to);
   writeState(id, st);
   appendHistory(id, 'PRESIDENT', `PRESIDENTIAL_OVERRIDE ${n}: ${from} -> PRESIDENTIAL_OVERRIDE -> ${to} (${flags.instruction})`);
-  out({ override: n, from, to, record: rel(file) });
+  out({ override: n, from, to, record: rel(file), stateRecord });
 };
 
 commands.status = ({ pos }) => {

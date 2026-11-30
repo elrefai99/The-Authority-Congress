@@ -18,4 +18,4 @@ claude --plugin-dir ./lx-congress  # when extracted from the plugin ZIP
 - `/lx-congress:tac-authority` — consult Authority Manager only.
 - `/lx-congress:tac-veto <ID> ...` — explicit Presidential override.
 
-The plugin installs its own skill and namespaced agents. Project records are stored under `.lx-congress/`.
+The plugin bundles skills, role prompts, references, templates, and runtime. Read-only work stays in chat. Project records require explicit authorization.
