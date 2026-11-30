@@ -491,7 +491,7 @@ function parseDecision(text) {
   const m = text.match(/^\s*DECISION:\s*([A-Z_]+)/m);
   return m ? m[1] : null;
 }
-function meaningful(text, min = 20) {
+function meaningful(text = '', min = 20) {
   const value = text.replace(/^\s*(?:JUSTIFICATION|EVIDENCE|OBJECTIONS_ADDRESSED):\s*/i, '').trim();
   return value.length >= min && !/^(?:none|n\/a|tbd|todo|because i think so)[.! ]*$/i.test(value);
 }
@@ -530,17 +530,26 @@ function checkQuestions(text, context) {
   if (questions.length !== 2 || numbered.length !== 2) return ['expected exactly QUESTION 1 and QUESTION 2'];
   const tokens = questions.map(questionTokens);
   if (tokens.some((set) => set.size < 5)) problems.push('question is too shallow or generic');
+  if (questions.some((question) => (question.match(/\?/g) || []).length !== 1))
+    problems.push('each question must contain one question');
+  const interrogatives = questions.map((question) =>
+    [...question.matchAll(/\b(?:what|when|where|which|who|why|how)\b/gi)].length
+  );
+  if (interrogatives.some((count) => count > 1)) problems.push('question contains multiple interrogatives');
+  const challenge = /\b(?:assumption|alternative|trade.?off|risk|failure|fail|rollback|recover|prove|evidence|measure|impact|boundary|limit|under what|if)\b/i;
+  if (questions.some((question) => !challenge.test(question)))
+    problems.push('question does not challenge an assumption, risk, trade-off, or failure path');
   const overlap =
     [...tokens[0]].filter((word) => tokens[1].has(word)).length / Math.max(1, Math.min(tokens[0].size, tokens[1].size));
   if (overlap >= 0.6) problems.push('questions overlap substantially');
-  if (/^(?:what do you think|any thoughts|any concerns|is this okay|do you agree)\??$/i.test(questions.join(' ')))
+  if (questions.some((question) => /^(?:what do you think|any thoughts|any concerns|is this okay|do you agree)\??$/i.test(question)))
     problems.push('question is generic');
   const contextTokens = questionTokens(context);
   if (
     contextTokens.size &&
-    questions.some((question) => [...questionTokens(question)].filter((word) => contextTokens.has(word)).length === 0)
+    questions.some((question) => [...questionTokens(question)].filter((word) => contextTokens.has(word)).length < 2)
   )
-    problems.push('question has no terms tied to task context');
+    problems.push('question has too few terms tied to task context');
   return problems;
 }
 const SECTIONS = ['DECISION:', 'FINDINGS:', 'RISKS:', 'RECOMMENDATIONS:', 'REQUIRED_ACTIONS:'];
@@ -576,18 +585,23 @@ commands.tally = ({ pos, flags }) => {
     }
     const justification = text.match(/^JUSTIFICATION:\s*(.+(?:\n(?![A-Z_]+:).+)*)/im)?.[1] || '';
     const evidence = text.match(/^EVIDENCE:\s*(.+(?:\n(?![A-Z_]+:).+)*)/im)?.[1] || '';
+    const evidenceRef = text.match(/^EVIDENCE_REF:\s*(.+)$/im)?.[1] || '';
     const addressed = text.match(/^OBJECTIONS_ADDRESSED:\s*(.*)$/im)?.[1] || '';
-    const resolutions = [...text.matchAll(/^OBJECTION_RESOLUTION:\s*([A-Z]+-\d+)\s*[-:]\s*(.+)$/gim)];
+    const resolutions = [...text.matchAll(/^OBJECTION_RESOLUTION:\s*([A-Z]+-\d+)\s*[-:]\s*RESOLVED:\s*(.+?)\s*\|\s*EVIDENCE_REF:\s*(\S+)\s*$/gim)];
     const voteProblems = [];
-    if (!meaningful(justification)) voteProblems.push('missing meaningful JUSTIFICATION');
+    if (!meaningful(justification) || !/\b(?:because|since|therefore|so that|based on)\b/i.test(justification))
+      voteProblems.push('JUSTIFICATION needs explicit reasoning');
     if (!meaningful(evidence)) voteProblems.push('missing meaningful EVIDENCE');
+    if (!meaningful(evidenceRef, 5) || !/[\/.#:]|\b(?:test|command|criterion|finding)\b/i.test(evidenceRef))
+      voteProblems.push('EVIDENCE_REF needs a verifiable artifact, test, command, criterion, or finding');
     const addressedIds = listOf(addressed.replace(/\bnone\b/i, ''));
     const unaddressed = objections.filter((id) => !addressedIds.includes(id));
     if ((objections.length && unaddressed.length) || (!objections.length && !/^none$/i.test(addressed.trim())))
       voteProblems.push(`unaddressed objections: ${unaddressed.length ? unaddressed.join(', ') : 'declare none'}`);
     for (const id of objections) {
-      const resolution = resolutions.find(([, found]) => found === id)?.[2] || '';
-      if (!meaningful(resolution)) voteProblems.push(`missing evidence-based resolution for ${id}`);
+      const resolution = resolutions.find(([, found]) => found === id) || [];
+      if (!meaningful(resolution[2]) || !meaningful(resolution[3], 5) || !/[\/.#:]|\b(?:test|command|criterion|finding)\b/i.test(resolution[3] || ''))
+        voteProblems.push(`missing resolved disposition with evidence reference for ${id}`);
     }
     if (voteProblems.length) {
       invalid.push({ agent, found: d, problems: voteProblems });

@@ -63,7 +63,7 @@ export function build({ coreDir, adapterDir, outDir, version }) {
     const meta = [`name: ${role.id}`, `description: ${JSON.stringify(role.description)}`].join('\n');
     fs.writeFileSync(
       path.join(pluginRoot, 'agents', `${role.id}.md`),
-      `---\n${meta}\n---\n\n${prompt}\n\n${contract}\n\n## Cursor file authorization\n\nOnly write project files after explicit Presidential authorization. Without authorization, return the report in your response and continue without records.\n\n## In-memory mode\n\nFor READ_ONLY work, do not require OUTPUT_FILE. Return the report directly in your response.\n`
+      `---\n${meta}\n---\n\n${prompt}\n\n${contract}\n\n## File authorization and read-only mode\n\nCreate project files only after the President explicitly authorizes file creation. This rule applies in every mode and overrides OUTPUT_FILE. In READ_ONLY mode, or without authorization, return the role report in your response, do not create files or require OUTPUT_FILE, and continue when records are unavailable.\n`
     );
   }
   fs.copyFileSync(

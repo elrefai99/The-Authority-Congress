@@ -70,7 +70,7 @@ export function build({ coreDir, adapterDir, outDir, version }) {
     const source = fs.readFileSync(path.join(coreDir, 'roles', `${role.id}.md`), 'utf8').trim();
     fs.writeFileSync(
       path.join(pluginRoot, 'agents', `${role.id}.md`),
-      `${source}\n\n${contract}\n\n## Codex file authorization\n\nOnly write files when the President explicitly authorizes file creation. This rule applies to every MODE and overrides the Output file, Reply, and Scope requirements above. Without authorization, do not create project files or require OUTPUT_FILE; return the role report in your response and continue when records are missing.\n\n## Codex in-memory mode\n\nWhen MODE is READ_ONLY, return the role report directly in your response using the same decision and findings structure. Do not create project files or require OUTPUT_FILE.\n`
+      `${source}\n\n${contract}\n\n## File authorization and read-only mode\n\nCreate project files only after the President explicitly authorizes file creation. This rule applies in every mode and overrides OUTPUT_FILE. In READ_ONLY mode, or without authorization, return the role report in your response, do not create files or require OUTPUT_FILE, and continue when records are unavailable.\n`
     );
   }
   fs.writeFileSync(
