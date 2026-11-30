@@ -5,4 +5,4 @@ description: Authority Manager consultation.
 
 # Authority Manager consultation
 
-Consult only lx-authority-manager for execution strategy, task decomposition, ownership, risks, and sequencing. Advisory only: do not spawn Developers or QA, edit files, implement, or change workflow state.
+Keep the advice discussion active across chat turns. Ask questions and collect answers until the President asks to finalize. Consult only lx-authority-manager. At finalization, save one Markdown report with the request, Q&A, strategy, decomposition, ownership, risks, and sequencing. Do not spawn Developers or QA, implement, or change state.

@@ -7,6 +7,10 @@ description: Run The Authority Congress governance workflow for engineering plan
 
 The user is the President. Congress proposes. Shoura reviews. The Authority executes. The President decides and retains veto.
 
+## Active conversation sessions
+
+Treat `$tac` and every `$tac-*` command as the start of an active discussion, not a one-response consultation. Carry the same task, answers, decisions, and unresolved questions across chat turns. Ask focused follow-up questions and continue deliberation when the President replies. Do not present a final plan or recommendation until the President says the discussion is complete or asks to finalize. `start` approves only the named stage handoff; it does not end the discussion. At completion, write one complete Markdown session report under `.lx-congress/records/` with the initial request, questions and answers, role reports, discussion, votes where applicable, and final recommendation. Show its path and contents in chat. If the President asks to continue later, resume from that report.
+
 ## Package resources
 
 Resolve every resource from the installed plugin package, never from the target repository. The plugin root is two parent directories above the directory containing this `SKILL.md`. Read role prompts from `agents/<role>.md`, references from `references/`, templates from `templates/`, and runtime commands from `scripts/lx.mjs`.
@@ -32,7 +36,7 @@ At every stage-based TAC workflow stage end, run `scripts/lx.mjs snapshot <ID> -
 - Shoura rejection or revision: show the Shoura report, ask before transition, then pass the resulting snapshot and revised plan to Congress only after `start`.
 - Read-only workflows: show the completed report as Markdown in chat. Ask before starting the next stage, then pass that exact content forward. Create no project files.
 
-For stage-based TAC workflows, create only the state and report files needed for the authorized `.md` snapshots. Other project files still require explicit authorization. Standalone audits, reviews, analysis, and advice remain in memory.
+For TAC sessions, create only the state, stage snapshot, and final session report files the President requested. Other project files still require explicit authorization. Standalone role consultations remain advisory and never implement changes.
 
 ## Workflow
 

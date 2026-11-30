@@ -9,17 +9,21 @@ disable-model-invocation: true
 
 The user is the President. Congress proposes, Shoura reviews, The Authority executes, and the President decides and retains veto.
 
+## Active conversation sessions
+
+Treat every TAC command as an active discussion across chat turns, not a one-response answer. Carry forward the task, answers, decisions, reports, and unresolved questions. Ask focused follow-ups and continue until the President asks to finalize. `start` approves only the stage handoff; it does not end the discussion. At completion, create one Markdown session report under `.lx-congress/records/` with the original request, questions and answers, role reports, discussion, votes where applicable, and final recommendation. Show its path and full contents. Resume later from that report when asked.
+
 ## Package resources
 
 Use `${CLAUDE_PLUGIN_ROOT}` for all role prompts, references, templates, and runtime files. Never look for TAC resources in the target project. Spawn only bundled `lx-congress:lx-<role>` agents through Claude's Agent tool. Spawn separate agents for every role; never simulate roles or votes.
 
-## Read-only and in-memory work
+## Discussion and governance
 
-Standalone audits, reviews, analysis, and advice stay read-only in chat. Stage-based TAC workflows create one `.md` snapshot at every stage end, as the President authorized, plus the supporting state and report files needed to build it. Do not create unrelated project files. Any stage may ask questions and must wait for answers before finalizing. In every Congress round, each of its five members asks exactly two distinct, task-specific questions; show all ten grouped by role and wait for answers before analysis. Never share an agent's report with another before asking the President and receiving exact `start`. If denied, skip cross-review. Ask before sharing developer reports for integration or QA too. Members vote separately. Congress passes at 3/5; Shoura at 3/4 with no critical security or data-loss blocker.
+Keep discussion and role reports in chat until the President asks to finalize. At finalization, write one Markdown report; do not edit implementation files unless separately authorized. Any stage may ask questions and must wait for answers before finalizing. In every Congress round, each of its five members asks exactly two distinct, task-specific questions; show all ten grouped by role and wait for answers before analysis. Never share an agent's report with another before asking the President and receiving exact `start`. If denied, skip cross-review. Ask before sharing developer reports for integration or QA too. Members vote separately. Congress passes at 3/5; Shoura at 3/4 with no critical security or data-loss blocker.
 
 ## Persistent workflows
 
-Only stage snapshots and supporting records for an explicitly authorized full TAC workflow may be written. Never require `init`. Before each dispatch, save the exact prompt, role prompt, and input contents with `report --kind dispatch`. Run `snapshot <ID> --next <STATE>` at every stage end before asking to advance; later transition reuses that snapshot. Include date, UUIDv7 task ID, plan, dispatch context, reports, questions and answers, and individual votes plus totals. Show the complete snapshot in chat. Status is `new` on first stage visit, `rereview` on return, and `close` after review five.
+Only stage snapshots, supporting records, and final session reports may be written. Never require `init`. Before each dispatch, save the exact prompt, role prompt, and input contents with `report --kind dispatch`. Run `snapshot <ID> --next <STATE>` at every stage end before asking to advance; later transition reuses that snapshot. Include date, UUIDv7 task ID, plan, dispatch context, reports, questions and answers, and individual votes plus totals. Show the complete snapshot in chat. Status is `new` on first stage visit, `rereview` on return, and `close` after review five.
 
 ## Stage gates
 
@@ -28,7 +32,7 @@ At every full workflow stage end, run `scripts/lx.mjs snapshot <ID> --next <STAT
 - Congress pass: after `start`, transition state, read the resulting Congress snapshot and approved plan; pass both to every Shoura reviewer.
 - Shoura approval: after `start`, transition state, read the Shoura snapshot and approved plan; pass both to the Authority Manager before execution planning.
 - Shoura rejection or revision: show its snapshot and wait for `start` before Congress reviews the revised plan.
-- Read-only work passes the exact Markdown report in chat and creates no files.
+- Advisory commands keep discussion in chat until finalization, then save one final Markdown report.
 
 ## Governance
 

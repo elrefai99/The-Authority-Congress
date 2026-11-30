@@ -73,6 +73,13 @@ assert.match(codexSkill, /run `scripts\/lx\.mjs snapshot <ID> --next <STATE>`/);
 assert.match(codexSkill, /In every Congress round, each of its five members asks exactly two distinct, task-specific questions/);
 assert.match(codexSkill, /Never share an agent's report with another agent before asking the President/);
 assert.match(codexSkill, /Any stage may ask the President relevant questions/);
+assert.match(codexSkill, /Treat `\$tac` and every `\$tac-\*` command as the start of an active discussion/);
+assert.match(codexSkill, /At completion, write one complete Markdown session report/);
+for (const name of ['tac-congress', 'tac-shoura', 'tac-authority', 'tac-veto']) {
+  const skill = fs.readFileSync(path.join(root, 'adapters', 'codex', 'skills', name, 'SKILL.md'), 'utf8');
+  assert.match(skill, /active .*across chat turns|across chat turns/);
+  assert.match(skill, /Markdown.*report/);
+}
 const claudeSkill = fs.readFileSync(path.join(root, 'adapters', 'claude-code', 'SKILL.md'), 'utf8');
 assert.doesNotMatch(claudeSkill, /init --check|init --yes/);
 assert.match(claudeSkill, /replies exactly `start`/i);
