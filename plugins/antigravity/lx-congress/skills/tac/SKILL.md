@@ -25,7 +25,7 @@ Apply the same governance in memory: Congress passes at 3/5 in the full workflow
 
 ## Stage handoff gates
 
-At every stage-based TAC workflow stage end, run `scripts/lx.mjs snapshot <ID>` and show its full `.md` output before asking to advance. The President authorized these stage snapshots. Keep standalone read-only consultations in chat. Do not transition or let the next stage read the snapshot until the President replies exactly `start`. Any other reply keeps the current state and gate pending.
+At every stage-based TAC workflow stage end, run `scripts/lx.mjs snapshot <ID> --next <STATE>` and show its full `.md` output before asking to advance. The President authorized these stage snapshots. Keep standalone read-only consultations in chat. Do not transition or let the next stage read the snapshot until the President replies exactly `start`. Any other reply keeps the current state and gate pending.
 
 - Congress pass: after `start`, transition state, read the resulting Congress `.md` snapshot and approved proposal, and give both to every Shoura reviewer.
 - Shoura approval: after `start`, transition state, read the Shoura snapshot and approved plan, and give both to The Authority Manager before planning.
@@ -38,7 +38,7 @@ For stage-based TAC workflows, create only the state and report files needed for
 
 1. Read `references/tiers.md`, `references/agent-roster.md`, and `references/dispatch-protocol.md`. Inspect only relevant project manifests, layout, `AGENTS.md`, test configuration, and CI.
 2. Classify the requested work and use in-memory execution for read-only tasks without an extra approval checkpoint. Ask for approval only when a required action exceeds the user's authorization.
-3. For stage-based TAC workflows, use `scripts/lx.mjs` from the target project root. Never run `init` as a prerequisite. At every stage end, call `snapshot <ID>` before the handoff question; after `start`, transition and pass that exact snapshot to the next stage. Snapshots include date, UUIDv7 task ID, ended state, status, full plan, questions and answers, bundled prompts, reports, and vote totals plus individual votes. Status is `new` on first stage visit, `rereview` on return, and `close` after review five. Keep standalone read-only consultations in chat.
+3. For stage-based TAC workflows, use `scripts/lx.mjs` from the target project root. Never run `init` as a prerequisite. At every stage end, call `snapshot <ID> --next <STATE>` before the handoff question; after `start`, transition and pass that exact snapshot to the next stage. Snapshots include date, UUIDv7 task ID, ended state, status, full plan, questions and answers, bundled prompts, reports, and vote totals plus individual votes. Status is `new` on first stage visit, `rereview` on return, and `close` after review five. Keep standalone read-only consultations in chat.
 4. Run actual validation commands when authorized and relevant. State what ran and report real results.
 5. Present the result to the President. Mark delivery accepted only after explicit acceptance.
 

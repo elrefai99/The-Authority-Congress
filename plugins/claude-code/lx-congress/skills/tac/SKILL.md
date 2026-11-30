@@ -19,11 +19,11 @@ Standalone audits, reviews, analysis, and advice stay read-only in chat. Stage-b
 
 ## Persistent workflows
 
-Only stage snapshots and supporting records for an explicitly authorized full TAC workflow may be written. Never require `init`. Before each dispatch, save the exact prompt, role prompt, and input contents with `report --kind dispatch`. Run `snapshot <ID>` at every stage end before asking to advance; later transition reuses that snapshot. Include date, UUIDv7 task ID, plan, dispatch context, reports, questions and answers, and individual votes plus totals. Show the complete snapshot in chat. Status is `new` on first stage visit, `rereview` on return, and `close` after review five.
+Only stage snapshots and supporting records for an explicitly authorized full TAC workflow may be written. Never require `init`. Before each dispatch, save the exact prompt, role prompt, and input contents with `report --kind dispatch`. Run `snapshot <ID> --next <STATE>` at every stage end before asking to advance; later transition reuses that snapshot. Include date, UUIDv7 task ID, plan, dispatch context, reports, questions and answers, and individual votes plus totals. Show the complete snapshot in chat. Status is `new` on first stage visit, `rereview` on return, and `close` after review five.
 
 ## Stage gates
 
-At every full workflow stage end, run `scripts/lx.mjs snapshot <ID>` and show its full `.md` output before asking to advance. Do not transition or let the next stage read the snapshot until the President replies exactly `start`. Any other reply keeps the current state and gate pending.
+At every full workflow stage end, run `scripts/lx.mjs snapshot <ID> --next <STATE>` and show its full `.md` output before asking to advance. Do not transition or let the next stage read the snapshot until the President replies exactly `start`. Any other reply keeps the current state and gate pending.
 
 - Congress pass: after `start`, transition state, read the resulting Congress snapshot and approved plan; pass both to every Shoura reviewer.
 - Shoura approval: after `start`, transition state, read the Shoura snapshot and approved plan; pass both to the Authority Manager before execution planning.
