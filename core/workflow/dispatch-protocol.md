@@ -10,6 +10,8 @@ Show every report as Markdown in chat. Any stage may ask the President clarifyin
 
 Before sharing any agent's report or draft with another agent in any stage, ask the President first and wait for explicit `start`. This includes Congress cross-review, Authority integration, and QA review of developer reports. A stage may proceed using independent reports without peer visibility.
 
+The question gate checks count, wording patterns, task-term overlap, and common challenge cues. Treat it as a revision aid only; it cannot guarantee depth, relevance, or genuine challenge.
+
 ## Stage handoff gates
 
 Before each new governance stage, finish and display the completed stage report in chat. Ask “May I move to <next stage>? Reply `start` to approve.” Do not execute a state transition or dispatch the next stage until the President replies exactly `start`. Any other reply means stay in the current state. After `start`, transition state and pass its exact `.md` snapshot as a required input to the next stage:
@@ -59,7 +61,7 @@ Draft files written by agents are inputs. The stamped, numbered reports (`lx.mjs
 ## After each fan-out
 1. Wait for every dispatched agent to report back; do nothing dependent meanwhile.
 2. `lx.mjs check --dir <dir> --expect <agents> --decision <values>` (for persistent QA use `lx.mjs check <qa-report> --qa --id <ID>`). QA PASS requires recorded acceptance criteria all marked PASS with evidence, at least one command, and every recorded command to exit 0 with existing log evidence. Any failed, missing, or invalid mandatory check keeps the result FAIL; a passing command cannot mask another failure. A missing or invalid file means that agent did not complete: record it, retry once, then escalate to the President.
-3. Before voting, list every major objection ID. Each vote file must contain substantive `JUSTIFICATION:` and `EVIDENCE:` sections plus `OBJECTIONS_ADDRESSED:` listing all IDs or `none`. Run `lx.mjs tally <ID> --panel <panel> --dir <dir> --objections <IDs|none>`. Tally rejects unsupported or incomplete votes and any unaddressed listed objection. Do not finalize until all objections have a recorded resolution or reasoned refusal.
+3. Before voting, list every major objection ID. Each vote file must contain explicit reasoning in `JUSTIFICATION:`, supporting facts in `EVIDENCE:`, a verifiable `EVIDENCE_REF:`, and `OBJECTIONS_ADDRESSED:` listing all IDs or `none`. Resolve every listed objection with `OBJECTION_RESOLUTION: <ID> - RESOLVED: <change or reason> | EVIDENCE_REF: <reference>`. Run `lx.mjs tally <ID> --panel <panel> --dir <dir> --objections <IDs|none>`. Tally rejects missing reasoning, evidence references, or resolved dispositions. Text validation cannot guarantee evidence quality.
 4. Write the stamped report, then transition the state.
 
 In the full workflow, The Authority always has six instances: one Manager, four separately spawned Developers, and one independent QA Engineer.
