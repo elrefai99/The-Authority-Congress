@@ -1,0 +1,45 @@
+name: Feature request
+description: Propose a new capability or improvement
+title: "[Feature]: "
+labels: ["enhancement", "needs-triage"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What can't you do today, and what is the impact?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Expected behavior, including new commands, roles, or gates
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Congress
+        - Shoura
+        - Authority
+        - Governance rules (voting, tiers, gates)
+        - Runtime (lx.mjs, guard.mjs)
+        - New host platform
+        - Skills / commands
+        - Docs
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+  - type: dropdown
+    id: contribute
+    attributes:
+      label: Willing to contribute a PR?
+      options: ["Yes", "No", "Maybe, with guidance"]
+    validations:
+      required: true
