@@ -341,23 +341,60 @@ function parseDecision(text) {
   const m = text.match(/^\s*DECISION:\s*([A-Z_]+)/m);
   return m ? m[1] : null;
 }
+function meaningful(text, min = 20) {
+  const value = text.replace(/^\s*(?:JUSTIFICATION|EVIDENCE|OBJECTIONS_ADDRESSED):\s*/i, '').trim();
+  return value.length >= min && !/^(?:none|n\/a|tbd|todo|because i think so)[.! ]*$/i.test(value);
+}
+function questionTokens(value) {
+  return new Set(value.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter((word) => word.length > 3 && !['what', 'when', 'where', 'which', 'would', 'could', 'should', 'does', 'this', 'that', 'with', 'from', 'into', 'about'].includes(word)));
+}
+function checkQuestions(text, context) {
+  const questions = [...text.matchAll(/^QUESTION\s+[12]:\s*(.+\?)\s*$/gim)].map((match) => match[1].trim());
+  const problems = [];
+  if (questions.length !== 2) return ['expected exactly QUESTION 1 and QUESTION 2'];
+  const tokens = questions.map(questionTokens);
+  if (tokens.some((set) => set.size < 5)) problems.push('question is too shallow or generic');
+  const overlap = [...tokens[0]].filter((word) => tokens[1].has(word)).length / Math.max(1, Math.min(tokens[0].size, tokens[1].size));
+  if (overlap >= 0.6) problems.push('questions overlap substantially');
+  if (/^(?:what do you think|any thoughts|any concerns|is this okay|do you agree)\??$/i.test(questions.join(' '))) problems.push('question is generic');
+  const contextTokens = questionTokens(context);
+  if (contextTokens.size && questions.some((question) => [...questionTokens(question)].filter((word) => contextTokens.has(word)).length === 0)) problems.push('question has no terms tied to task context');
+  return problems;
+}
 const SECTIONS = ['DECISION:', 'FINDINGS:', 'RISKS:', 'RECOMMENDATIONS:', 'REQUIRED_ACTIONS:'];
 
 commands.tally = ({ pos, flags }) => {
   const id = pos[0]; const st = readState(id); const panel = flags.panel;
   if (!VOTES[panel]) die('--panel congress|shoura required');
   if (!flags.dir) die('--dir <directory holding <agent>.md files> required');
+  if (flags.objections === undefined || flags.objections === true) die('--objections <comma-separated IDs|none> is required');
   const expect = flags.expect ? listOf(flags.expect) : st.panels[panel];
   if (!expect.length) die(`panel "${panel}" is empty for tier ${st.tier}`);
   const threshold = flags.threshold ? Number(flags.threshold) : Math.floor(expect.length / 2) + 1;
   const dirAbs = path.resolve(ROOT, String(flags.dir));
   const votes = {}; const missing = []; const invalid = []; const blockers = [];
+  const objections = /^none$/i.test(String(flags.objections).trim()) ? [] : listOf(flags.objections);
   for (const agent of expect) {
     const f = path.join(dirAbs, `${agent}.md`);
     if (!fs.existsSync(f) || fs.statSync(f).size === 0) { missing.push(agent); continue; }
     const text = fs.readFileSync(f, 'utf8');
     const d = parseDecision(text);
     if (!d || !VOTES[panel].includes(d)) { invalid.push({ agent, found: d }); continue; }
+    const justification = text.match(/^JUSTIFICATION:\s*(.+(?:\n(?![A-Z_]+:).+)*)/mi)?.[1] || '';
+    const evidence = text.match(/^EVIDENCE:\s*(.+(?:\n(?![A-Z_]+:).+)*)/mi)?.[1] || '';
+    const addressed = text.match(/^OBJECTIONS_ADDRESSED:\s*(.*)$/mi)?.[1] || '';
+    const resolutions = [...text.matchAll(/^OBJECTION_RESOLUTION:\s*([A-Z]+-\d+)\s*[-:]\s*(.+)$/gim)];
+    const voteProblems = [];
+    if (!meaningful(justification)) voteProblems.push('missing meaningful JUSTIFICATION');
+    if (!meaningful(evidence)) voteProblems.push('missing meaningful EVIDENCE');
+    const addressedIds = listOf(addressed.replace(/\bnone\b/i, ''));
+    const unaddressed = objections.filter((id) => !addressedIds.includes(id));
+    if ((objections.length && unaddressed.length) || (!objections.length && !/^none$/i.test(addressed.trim()))) voteProblems.push(`unaddressed objections: ${unaddressed.length ? unaddressed.join(', ') : 'declare none'}`);
+    for (const id of objections) {
+      const resolution = resolutions.find(([, found]) => found === id)?.[2] || '';
+      if (!meaningful(resolution)) voteProblems.push(`missing evidence-based resolution for ${id}`);
+    }
+    if (voteProblems.length) { invalid.push({ agent, found: d, problems: voteProblems }); continue; }
     votes[agent] = d;
     for (const line of text.split('\n')) if (/^\s*BLOCKER\[(security|data-loss)\]:/.test(line)) blockers.push({ agent, line: line.trim() });
   }
@@ -366,7 +403,7 @@ commands.tally = ({ pos, flags }) => {
   if (missing.length || invalid.length) result = 'INCOMPLETE';
   else if (panel === 'shoura' && blockers.length) result = 'BLOCKED';
   else result = counts.APPROVE >= threshold ? 'PASS' : 'FAIL';
-  const resultRecord = { panel, round: panel === 'congress' ? st.counters.congress : st.counters.shoura, size: expect.length, threshold, counts, votes, missing, invalid, blockers, result, recordedAt: isoNow().iso };
+  const resultRecord = { panel, round: panel === 'congress' ? st.counters.congress : st.counters.shoura, size: expect.length, threshold, counts, votes, missing, invalid, blockers, objections, result, recordedAt: isoNow().iso };
   st.voteRecords.push(resultRecord);
   writeState(id, st);
   appendHistory(id, 'orchestrator', `${panel} vote tally: ${result} (${counts.APPROVE || 0}/${expect.length})`);
@@ -377,29 +414,36 @@ commands.check = ({ pos, flags }) => {
   const targets = [];
   if (flags.expect) for (const a of listOf(flags.expect)) targets.push(path.resolve(ROOT, String(flags.dir || '.'), `${a}.md`));
   for (const p of pos) targets.push(path.resolve(ROOT, p));
-  if (!targets.length) die('usage: check <files...> | --dir D --expect a,b [--decision X,Y] [--qa]');
+  if (!targets.length) die('usage: check <files...> | --dir D --expect a,b [--decision X,Y] [--qa|--questions --context-file FILE]');
   const allowed = listOf(flags.decision); const results = []; let bad = false;
   for (const f of targets) {
     const r = { file: rel(f), ok: true, problems: [] };
     if (!fs.existsSync(f) || fs.statSync(f).size === 0) { r.ok = false; r.problems.push('missing or empty'); results.push(r); bad = true; continue; }
     const text = fs.readFileSync(f, 'utf8');
-    const first = text.split('\n').find((l) => l.trim());
-    if (!first || !/^DECISION:/.test(first.trim())) { r.ok = false; r.problems.push('DECISION: is not the first line'); }
-    for (const s of SECTIONS) if (!text.includes(s)) { r.ok = false; r.problems.push(`missing section ${s}`); }
-    r.decision = parseDecision(text);
-    if (allowed.length && !allowed.includes(r.decision)) { r.ok = false; r.problems.push(`decision "${r.decision}" not in ${allowed.join('|')}`); }
-    if (flags.qa) {
+    if (flags.questions) {
+      const context = flags['context-file'] ? fs.readFileSync(path.resolve(ROOT, String(flags['context-file'])), 'utf8') : '';
+      r.problems.push(...checkQuestions(text, context));
+    }
+    if (!flags.questions) {
+      const first = text.split('\n').find((l) => l.trim());
+      if (!first || !/^DECISION:/.test(first.trim())) { r.ok = false; r.problems.push('DECISION: is not the first line'); }
+      for (const s of SECTIONS) if (!text.includes(s)) { r.ok = false; r.problems.push(`missing section ${s}`); }
+      r.decision = parseDecision(text);
+      if (allowed.length && !allowed.includes(r.decision)) { r.ok = false; r.problems.push(`decision "${r.decision}" not in ${allowed.join('|')}`); }
+    }
+    if (flags.qa && !flags.questions) {
       const cmds = [...text.matchAll(/^CMD:\s*(.+?)\s*\|\s*EXIT:\s*(-?\d+)(?:\s*\|\s*LOG:\s*(\S+))?/gm)];
       r.commands = cmds.length;
       if (!cmds.length && r.decision === 'PASS') { r.ok = false; r.problems.push('PASS with no CMD evidence lines'); }
-      let anyZero = false;
+      let allZero = cmds.length > 0;
       for (const [, , exit, log] of cmds) {
-        if (exit === '0') anyZero = true;
+        if (exit !== '0') { allZero = false; r.problems.push(`command exited ${exit}`); }
         if (!log) { r.ok = false; r.problems.push('CMD line without LOG'); continue; }
         if (!fs.existsSync(path.resolve(ROOT, log))) { r.ok = false; r.problems.push(`LOG file missing: ${log}`); }
       }
-      if (r.decision === 'PASS' && cmds.length && !anyZero) { r.ok = false; r.problems.push('PASS but no command exited 0'); }
+      if (r.decision === 'PASS' && !allZero) r.problems.push('PASS requires every command to exit 0');
     }
+    if (r.problems.length) r.ok = false;
     if (!r.ok) bad = true; results.push(r);
   }
   out({ ok: !bad, results });

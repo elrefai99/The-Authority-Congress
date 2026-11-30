@@ -1,6 +1,6 @@
 # Workflow state machine
 
-For read-only in-memory work, track proposal version, workflow state, votes, and decisions in the conversation. Do not run state or override commands, create project files, or pause because records are unavailable. Persist state only after explicit Presidential authorization for file creation.
+For read-only in-memory work, track proposal version, workflow state, votes, and decisions in the conversation. Do not run state or override commands, create project files, or pause because records are unavailable. Persistent state and snapshots require explicit Presidential authorization for file creation. A `start` reply authorizes only the pending stage handoff.
 
 Persistent mode stores state in `.lx-congress/records/proposals/<ID>/state.json`. At the end of every stage, run `lx.mjs snapshot <ID> --next <STATE>` before asking to advance when the next state is known. This writes an immutable `states/*.md` snapshot for the current stage and prints its full Markdown. The snapshot carries the UUIDv7 task ID, ended state, full plan, dispatch records, agent prompts and reports, questions and answers, and vote records. A later state transition reuses that snapshot rather than making a duplicate. Transitions without a prior stage snapshot still create one.
 
