@@ -2,9 +2,9 @@
 
 For read-only in-memory work, track proposal version, workflow state, votes, and decisions in the conversation. Do not run state or override commands, create project files, or pause because records are unavailable. Persist state only after explicit Presidential authorization for file creation.
 
-Persistent mode stores state in `.lx-congress/records/proposals/<ID>/state.json` and changes it through `lx.mjs state` or `lx.mjs override`. Every transition appends to `history.md` and writes an immutable `states/*.md` snapshot. Each snapshot carries the UUIDv7 task ID, ended state, full plan, exact dispatch records, agent reports, and vote records; its Markdown body is returned for display in chat.
+Persistent mode stores state in `.lx-congress/records/proposals/<ID>/state.json`. At the end of every stage, run `lx.mjs snapshot <ID> --next <STATE>` before asking to advance when the next state is known. This writes an immutable `states/*.md` snapshot for the current stage and prints its full Markdown. The snapshot carries the UUIDv7 task ID, ended state, full plan, dispatch records, agent prompts and reports, questions and answers, and vote records. A later state transition reuses that snapshot rather than making a duplicate. Transitions without a prior stage snapshot still create one.
 
-Before changing to any new governance stage, show the completed stage report and ask the President to approve the move. Do not execute the state transition or dispatch the next stage until the President replies exactly `start`; any other reply keeps the workflow in its current state. After approval, the transition writes the `.md` snapshot, which becomes required input to the next stage. Read-only handoffs use Markdown in chat.
+At each handoff, write and show the completed `.md` snapshot first. Ask the President to approve the next stage. Do not transition or let the next stage read the snapshot until the President replies exactly `start`. Any other reply keeps the workflow in its current state. Before any agent sees or reviews another agent's report, ask the President and wait for explicit `start`.
 
 ```text
 DRAFT -> CONGRESS_DELIBERATION -> CONGRESS_VOTING
