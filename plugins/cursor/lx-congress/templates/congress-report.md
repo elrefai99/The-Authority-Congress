@@ -1,0 +1,25 @@
+# Congress Report: round {{ROUND}}
+
+## Mode of this round
+Initial deliberation / Revision after Shoura review {{N}}.
+
+## Round A: independent analyses
+| Agent | Decision | Output file | Top risks |
+|---|---|---|---|
+
+## Round B: challenges
+Summary of challenges by finding ID and how each was resolved.
+
+## Consolidated plan
+Path: {{PLAN_PATH}} (version {{VERSION}}).
+
+## Vote
+| Agent | Vote | Justification |
+|---|---|---|
+
+Threshold: {{THRESHOLD}} of {{PANEL}} approvals. Tally result (from `lx.mjs tally`): {{RESULT}}.
+
+## Dissent
+Record each REJECT with its reason verbatim in summary form.
+
+## Outcome and next state

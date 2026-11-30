@@ -1,0 +1,15 @@
+{
+  "name": "lx-congress",
+  "version": "1.1.0",
+  "description": "Self-contained governance workflow: Congress proposes, Shoura reviews, The Authority executes, and the President decides.",
+  "author": {
+    "name": "Mohammed Elrefai"
+  },
+  "license": "MIT",
+  "keywords": [
+    "governance",
+    "coding-agent",
+    "multi-agent"
+  ],
+  "logo": "assets/authority-congress-horizontal-2400.png"
+}

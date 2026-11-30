@@ -1,0 +1,62 @@
+# Dispatch protocol: what the orchestrator sends each agent
+
+Persistent file mode uses short structured tasks and paths. `RP` means `.lx-congress/records/proposals/<ID>`.
+
+## Read-only in-memory dispatch
+
+For read-only work, set `MODE: READ_ONLY`, omit `OUTPUT_FILE`, and include the relevant task context directly in each role's prompt. Each role returns its finding or review in its response. Keep each report distinct in the conversation. Do not create files, require paths to reports, run file-based checks or tallies, or pause because records are absent. Count votes from returned decisions and preserve dissent in the conversation.
+
+Show every report as Markdown in chat. Surface every Congress question verbatim and wait for the President's answer before finalizing the plan. A passing Congress vote sends the consolidated plan to Shoura. When Shoura approves, The Authority Manager creates the full execution plan with ordered steps, dependencies, ownership, deliverables, acceptance criteria, and QA requirements before developer work starts. For persistent workflows, state snapshots include the bundled role prompt and all plan and agent report files available to that stage.
+
+## Stage handoff gates
+
+After each governance stage, finish and display its full `.md` snapshot in chat. Ask the President to reply exactly `start`; do not dispatch the next stage until then. On `start`, pass the exact prior snapshot as a required input to the next stage:
+
+- Congress pass to Shoura: Congress snapshot and approved proposal.
+- Shoura approval to The Authority: Shoura snapshot and approved plan.
+- Shoura rejection or revision to Congress: Shoura snapshot and revised plan.
+
+For read-only work, pass the exact Markdown report in chat. Do not create project files.
+Before each persistent dispatch, write a `dispatch` report with `lx.mjs report <ID> --kind dispatch --stage <stage> --round <round> --agents <role> --refs <input-paths> --body-file <file|->`. Its body must preserve the exact task message, bundled role prompt, and full contents of every input sent. This creates a per-agent dispatch record included in the next state snapshot. Read-only dispatch remains in chat.
+
+
+In file paths `<agent>` is the role id without the `lx-` prefix (for example `software-architect.md`); `lx.mjs check` and `lx.mjs tally` look for exactly those names. Developer files are named by task ID.
+
+Common fields: `MODE`, `PROPOSAL_ID`, `OUTPUT_FILE`, `INPUTS` (paths), `FOCUS` (one or two lines). The agent's own prompt defines its role and output contract.
+
+## Congress
+| Step | Agents (parallel) | MODE | INPUTS | OUTPUT_FILE |
+|---|---|---|---|---|
+| Round A | panel | ANALYZE | `RP/proposal-v<N>.md` or `RP/idea.md` for v1 | `RP/congress/round-<RR>/analysis/<agent>.md` |
+| Round B | panel | CHALLENGE | every Round A file of the *other* agents, by path | `.../challenge/<agent>.md` |
+| Revision | panel | REVISE | `RP/shoura/review-<RR>.md` objections for the agent's domain, changed sections, current plan path | `.../revise/<agent>.md` |
+| Vote | panel | VOTE | consolidated plan path | `.../vote/<agent>.md` |
+
+The orchestrator (not an agent) consolidates Round A and B into `proposal-v<N>.md` from `templates/proposal.md`, mapping every finding ID in the disposition table.
+
+## Shoura
+| Step | Agents (parallel) | MODE | INPUTS | OUTPUT_FILE |
+|---|---|---|---|---|
+| Review | panel | REVIEW | plan path only | `RP/shoura/review-<RR>/<agent>.md` |
+| After revision | affected reviewers + security-reviewer | RE-REVIEW | new plan path, prior review file path, the reviewer's objection IDs, revision report path | same pattern |
+
+## Authority
+| Step | Agent | MODE | INPUTS | OUTPUT_FILE |
+|---|---|---|---|---|
+| Plan | authority-manager | PLAN | approved plan path, repo | `RP/authority/execution-plan-draft.md` and `RP/authority/ownership.json` |
+| Develop | exactly 4 separate developer instances in full workflow (parallel when ownership is disjoint) | n/a | one distinct task each, `RP/authority/ownership.json` row, plan path, execution plan path | `RP/authority/tasks/<TASK-ID>.md` |
+| Integrate | authority-manager | INTEGRATION_REVIEW | developer report paths | `RP/authority/integration-<NN>.md` |
+| QA | qa-engineer | n/a | plan path, acceptance criteria, developer report paths, `LOG_DIR=RP/authority/qa/logs-<NN>` | `RP/authority/qa/qa-<NN>.md` |
+| Fix | developer (per defect owner) | n/a | defect lines, task ownership | `RP/authority/tasks/<TASK-ID>-fix-<NN>.md` |
+| Final review | authority-manager | FINAL_REVIEW | final diff scope, QA file | `RP/authority/final-review.md` |
+| Delivery | authority-manager | DELIVERY_REPORT | progress, QA, review paths, template path | `RP/authority/delivery-draft.md` |
+
+Draft files written by agents are inputs. The stamped, numbered reports (`lx.mjs report`) are what the orchestrator writes from them so timestamps and numbering are real.
+
+## After each fan-out
+1. Wait for every dispatched agent to report back; do nothing dependent meanwhile.
+2. `lx.mjs check --dir <dir> --expect <agents> --decision <values>` (add `--qa` for QA). A missing or invalid file means that agent did not complete: record it, retry once, then escalate to the President.
+3. For votes run `lx.mjs tally`.
+4. Write the stamped report, then transition the state.
+
+In the full workflow, The Authority always has six instances: one Manager, four separately spawned Developers, and one independent QA Engineer.
