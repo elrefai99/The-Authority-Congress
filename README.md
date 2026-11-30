@@ -1,6 +1,6 @@
 <div align="center">
-  <p><strong>TAC</strong></p>
-  <h1>The Authority Congress</h1>
+  <h1><img src="assets/authority-congress-horizontal-2400.png" alt="The Authority Congress" width="720"></h1>
+
   <p><strong>The President governs. Congress proposes. Shoura reviews. The Authority executes.</strong></p>
   <p>
     <a href="#installation">Install</a> ·
