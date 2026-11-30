@@ -58,7 +58,7 @@ Draft files written by agents are inputs. The stamped, numbered reports (`lx.mjs
 
 ## After each fan-out
 1. Wait for every dispatched agent to report back; do nothing dependent meanwhile.
-2. `lx.mjs check --dir <dir> --expect <agents> --decision <values>` (add `--qa` for QA). QA PASS requires at least one command and every recorded command to exit 0, with existing log evidence. Any failed, missing, or invalid mandatory check keeps the result FAIL; a passing command cannot mask another failure. A missing or invalid file means that agent did not complete: record it, retry once, then escalate to the President.
+2. `lx.mjs check --dir <dir> --expect <agents> --decision <values>` (for persistent QA use `lx.mjs check <qa-report> --qa --id <ID>`). QA PASS requires recorded acceptance criteria all marked PASS with evidence, at least one command, and every recorded command to exit 0 with existing log evidence. Any failed, missing, or invalid mandatory check keeps the result FAIL; a passing command cannot mask another failure. A missing or invalid file means that agent did not complete: record it, retry once, then escalate to the President.
 3. Before voting, list every major objection ID. Each vote file must contain substantive `JUSTIFICATION:` and `EVIDENCE:` sections plus `OBJECTIONS_ADDRESSED:` listing all IDs or `none`. Run `lx.mjs tally <ID> --panel <panel> --dir <dir> --objections <IDs|none>`. Tally rejects unsupported or incomplete votes and any unaddressed listed objection. Do not finalize until all objections have a recorded resolution or reasoned refusal.
 4. Write the stamped report, then transition the state.
 

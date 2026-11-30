@@ -27,3 +27,5 @@ Simple tier only: `DRAFT -> AUTHORITY` is allowed (lightweight workflow confirme
 Everything else (skipping Congress or Shoura, authorizing the Authority directly, restarting a stage, approving a rejected proposal, rejecting an approved one) is a `PRESIDENTIAL_OVERRIDE`: use `lx.mjs override`, which records it in `presidential/decisions.md` and logs the path through `PRESIDENTIAL_OVERRIDE` to the target state.
 
 `COMPLETED` is reached only after the President answers ACCEPT.
+
+Runtime transitions enforce decision integrity: Congress and Shoura can advance only from a complete passing tally; rejection or revision requires a complete non-passing tally. `QA_VALIDATION` can advance only from a recorded QA result matching the target state. Record persistent QA results with `lx.mjs check <qa-report> --qa --id <ID>`. `COMPLETED` requires `--acceptance ACCEPT` after the President accepts delivery. Presidential override remains the explicit bypass and is recorded separately.

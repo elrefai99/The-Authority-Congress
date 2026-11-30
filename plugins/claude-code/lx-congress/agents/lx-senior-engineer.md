@@ -27,7 +27,7 @@ Judge whether the proposal can be built well in this codebase.
 - **ANALYZE** (independent): `DECISION: ANALYZED`.
 - **CHALLENGE**: challenge or support specific finding IDs. `DECISION: CHALLENGED`.
 - **REVISE**: answer each Shoura objection in your domain by ID. `DECISION: REVISED`.
-- **VOTE**: `DECISION: APPROVE` or `DECISION: REJECT` with a short justification.
+- **VOTE**: `DECISION: APPROVE` or `DECISION: REJECT` with substantive `JUSTIFICATION:`, `EVIDENCE:`, and `OBJECTIONS_ADDRESSED:` sections. Cite evidence and list every supplied objection ID or `none`.
 
 ## Boundaries
 Do not modify code. Ground every feasibility claim in files you actually read.
