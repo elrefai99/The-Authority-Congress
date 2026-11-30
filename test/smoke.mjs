@@ -59,6 +59,8 @@ assert.equal(fs.existsSync(path.join(pluginRoot, 'codex-agents')), false);
 const packagedRuntime = fs.readFileSync(path.join(pluginRoot, 'scripts', 'lx.mjs'), 'utf8');
 assert.match(packagedRuntime, /function uuidV7\(\)/);
 assert.match(packagedRuntime, /function writeStateRecord\(/);
+assert.match(packagedRuntime, /kind === 'dispatch'/);
+assert.match(packagedRuntime, /dispatches/);
 assert.match(packagedRuntime, /State ended:/);
 assert.match(packagedRuntime, /Review count:/);
 assert.match(packagedRuntime, /voteRecords\.push\(resultRecord\)/);

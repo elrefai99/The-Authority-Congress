@@ -126,10 +126,10 @@ function stateGroup(state) {
   if (['AUTHORITY', 'QA_VALIDATION', 'QA_FAILED', 'AUTHORITY_REVIEW'].includes(state)) return 'Authority';
   return 'President';
 }
-function collectMarkdown(dir, base = dir) {
+function collectMarkdown(dir) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const file = path.join(dir, entry.name);
-    if (entry.isDirectory()) return entry.name === 'states' ? [] : collectMarkdown(file, base);
+    if (entry.isDirectory()) return entry.name === 'states' ? [] : collectMarkdown(file);
     return entry.isFile() && entry.name.endsWith('.md') ? [{ file, name: rel(file), text: fs.readFileSync(file, 'utf8') }] : [];
   });
 }
@@ -151,12 +151,12 @@ function writeStateRecord(id, st, ended, next) {
   const file = path.join(dir, `${now.iso.slice(0, 10)}-${st.taskId}-${String(st.stateRecordCount).padStart(3, '0')}-${safeState}-${status}.md`);
   const docs = collectMarkdown(propDir(id));
   const plan = docs.filter((doc) => /(^|\/)(idea|proposal-v\d+)\.md$/.test(doc.name));
-  const agentDocs = docs.filter((doc) => /\/(congress|shoura|revisions|authority)\//.test(`/${doc.name}`));
+  const agentDocs = docs.filter((doc) => /\/(congress|shoura|revisions|authority|dispatches)\//.test(`/${doc.name}`));
   const voteRecord = JSON.stringify(st.voteRecords || [], null, 2);
   const section = (title, items) => `## ${title}\n\n${items.length ? items.map((item) => `### ${item.name}\n\n${item.text.trim()}`).join('\n\n') : 'No records yet.'}\n`;
   const rolePrompts = new Map();
   for (const doc of agentDocs) {
-    const role = path.basename(doc.name, '.md');
+    const role = doc.text.match(/^participants: \[([^\]]+)\]/m)?.[1].split(',')[0].trim() || path.basename(doc.name, '.md');
     const prompt = path.join(ROLE_PROMPTS, `${role}.md`);
     if (!rolePrompts.has(role) && fs.existsSync(prompt)) rolePrompts.set(role, { name: `agents/${role}.md`, text: fs.readFileSync(prompt, 'utf8') });
   }
@@ -287,7 +287,7 @@ function header(st, kind, f, fileRel) {
 
 commands.report = async ({ pos, flags }) => {
   const id = pos[0]; const kind = flags.kind; const st = readState(id); const dir = propDir(id);
-  if (!kind) die('usage: report <id> --kind idea|proposal|congress|shoura|revision|progress|plan|qa|delivery --body-file <file|-> [--agents a,b] [--refs p1,p2] [--stage S] [--status S]');
+  if (!kind) die('usage: report <id> --kind idea|proposal|dispatch|congress|shoura|revision|progress|plan|qa|delivery --body-file <file|-> [--agents a,b] [--refs p1,p2] [--stage S] [--status S]');
   if (!flags['body-file']) die('--body-file is required (use - for stdin)');
   const body = flags['body-file'] === '-' ? fs.readFileSync(0, 'utf8') : fs.readFileSync(String(flags['body-file']), 'utf8');
   const N = (n) => pad(n);
@@ -299,6 +299,12 @@ commands.report = async ({ pos, flags }) => {
   let file;
   if (kind === 'idea') file = path.join(dir, 'idea.md');
   else if (kind === 'proposal') { st.version += 1; file = path.join(dir, `proposal-v${st.version}.md`); }
+  else if (kind === 'dispatch') {
+    const agents = listOf(flags.agents);
+    if (agents.length !== 1 || !flags.stage || flags.stage === true) die('dispatch reports require --stage and exactly one --agents role');
+    const slug = (value) => String(value).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-|-$/g, '');
+    file = path.join(dir, 'dispatches', `${slug(flags.stage)}-${slug(flags.round || '01')}-${slug(agents[0])}.md`);
+  }
   else if (kind === 'congress') { if (!st.counters.congress) die('run "round <id> congress" first'); file = path.join(dir, 'congress', `round-${N(st.counters.congress)}.md`); }
   else if (kind === 'shoura') { if (!st.counters.shoura) die('run "round <id> shoura" first'); file = path.join(dir, 'shoura', `review-${N(st.counters.shoura)}.md`); }
   else if (kind === 'revision') { if (!st.counters.revision) die('run "round <id> revision" first'); file = path.join(dir, 'revisions', `revision-${N(st.counters.revision)}.md`); }
