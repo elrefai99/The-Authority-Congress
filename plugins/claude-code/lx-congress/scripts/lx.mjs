@@ -413,9 +413,7 @@ commands.override = ({ flags, pos }) => {
   if (!fs.existsSync(file)) fs.writeFileSync(file, `# Presidential decisions: ${id}\n\nAppend-only record of every PRESIDENTIAL_OVERRIDE.\n`);
   fs.appendFileSync(file, `\n## PRESIDENTIAL_OVERRIDE ${n}\n\n- Date and time: ${now.iso} (${now.tz})\n- Stage being overridden: ${flags.stage}\n- Original decision: ${flags.original}\n- Presidential instruction: ${flags.instruction}\n- Reason (if provided): ${flags.reason && flags.reason !== true ? flags.reason : 'not provided'}\n- Next authorized action: ${flags.next && flags.next !== true ? flags.next : `Continue at ${to}`}\n`);
   const from = st.state; st.counters.overrides = n; st.state = to; delete st.pausedFrom;
-  const stateRecord = st.pendingSnapshot?.state === from
-    ? { file: st.pendingSnapshot.file, reused: true }
-    : writeStateRecord(id, st, from, to);
+  const stateRecord = writeStateRecord(id, st, from, to);
   delete st.pendingSnapshot;
   writeState(id, st);
   appendHistory(id, 'PRESIDENT', `PRESIDENTIAL_OVERRIDE ${n}: ${from} -> PRESIDENTIAL_OVERRIDE -> ${to} (${flags.instruction})`);
