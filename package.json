@@ -15,5 +15,5 @@
     "build:cursor": "node build.mjs --target cursor",
     "test": "node test/runtime.test.mjs && node test/smoke.mjs"
   },
-  "license": "MIT"
+  "license": "SEE LICENSE IN LICENSE"
 }

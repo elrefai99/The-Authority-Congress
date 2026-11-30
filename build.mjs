@@ -10,7 +10,9 @@ const coreDir = path.join(here, 'core');
 const version = JSON.parse(fs.readFileSync(path.join(here, 'package.json'), 'utf8')).version;
 const argv = process.argv.slice(2);
 const ti = argv.indexOf('--target');
-const available = fs.readdirSync(path.join(here, 'adapters')).filter((n) => fs.existsSync(path.join(here, 'adapters', n, 'adapter.mjs')));
+const available = fs
+  .readdirSync(path.join(here, 'adapters'))
+  .filter((n) => fs.existsSync(path.join(here, 'adapters', n, 'adapter.mjs')));
 const targets = ti >= 0 ? [argv[ti + 1]] : available;
 
 // Validate the registry against the role files so drift is caught at build time.
@@ -20,7 +22,9 @@ for (const f of fs.readdirSync(path.join(coreDir, 'roles'))) {
   const id = f.replace(/\.md$/, '');
   if (!ids.has(id)) throw new Error(`core/roles/${f} has no entry in roles.json`);
 }
-for (const id of ids) if (!fs.existsSync(path.join(coreDir, 'roles', `${id}.md`))) throw new Error(`roles.json lists ${id} but core/roles/${id}.md is missing`);
+for (const id of ids)
+  if (!fs.existsSync(path.join(coreDir, 'roles', `${id}.md`)))
+    throw new Error(`roles.json lists ${id} but core/roles/${id}.md is missing`);
 
 for (const t of targets) {
   if (!available.includes(t)) throw new Error(`no adapter for "${t}". Available: ${available.join(', ')}`);

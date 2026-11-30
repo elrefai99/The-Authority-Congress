@@ -8,10 +8,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const profile = process.argv[2] || 'records';
-function block(msg) { process.stderr.write(`LX guard: ${msg}\n`); process.exit(2); }
+function block(msg) {
+  process.stderr.write(`LX guard: ${msg}\n`);
+  process.exit(2);
+}
 
 let input;
-try { input = JSON.parse(fs.readFileSync(0, 'utf8') || '{}'); } catch { block('could not parse hook input; blocking write'); }
+try {
+  input = JSON.parse(fs.readFileSync(0, 'utf8') || '{}');
+} catch {
+  block('could not parse hook input; blocking write');
+}
 
 const tool = input.tool_name || '';
 const ti = input.tool_input || {};
@@ -20,18 +27,25 @@ if (!target) process.exit(0); // not a file write we understand (e.g. other tool
 
 const root = path.resolve(process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd());
 const abs = path.resolve(root, target);
-const within = (child, parent) => { const r = path.relative(parent, child); return r === '' || (!r.startsWith('..') && !path.isAbsolute(r)); };
+const within = (child, parent) => {
+  const r = path.relative(parent, child);
+  return r === '' || (!r.startsWith('..') && !path.isAbsolute(r));
+};
 
 const lx = path.join(root, '.lx-congress');
 const records = path.join(lx, 'records', 'proposals');
 const orchestratorOnly = (p) => /(^|[\\/])(state\.json|history\.md)$/.test(p) || /[\\/]presidential[\\/]/.test(p);
 
 if (within(abs, lx)) {
-  if (!within(abs, records)) block(`writes under .lx-congress/ are limited to records/proposals/ (${path.relative(root, abs)})`);
-  if (orchestratorOnly(abs)) block(`${path.basename(abs)} is orchestrator-owned; agents must not write state, history or presidential records`);
-  if (tool === 'Edit' || tool === 'NotebookEdit') block('existing records are immutable; create a new file instead of editing');
+  if (!within(abs, records))
+    block(`writes under .lx-congress/ are limited to records/proposals/ (${path.relative(root, abs)})`);
+  if (orchestratorOnly(abs))
+    block(`${path.basename(abs)} is orchestrator-owned; agents must not write state, history or presidential records`);
+  if (tool === 'Edit' || tool === 'NotebookEdit')
+    block('existing records are immutable; create a new file instead of editing');
   if (fs.existsSync(abs)) block(`record already exists and must not be overwritten: ${path.relative(root, abs)}`);
-  if (profile === 'developer' && !/[\\/]authority[\\/]/.test(abs)) block('developers may only create records under the proposal authority/ directory');
+  if (profile === 'developer' && !/[\\/]authority[\\/]/.test(abs))
+    block('developers may only create records under the proposal authority/ directory');
   process.exit(0);
 }
 
@@ -39,5 +53,8 @@ if (within(abs, path.join(root, '.claude', 'agents')) || within(abs, path.join(r
   block('LX Congress agent definitions and runtime are protected from agent edits');
 }
 
-if (profile === 'records') block(`this role may not modify project files (${path.relative(root, abs)}); it may only create findings under .lx-congress/records/proposals/`);
+if (profile === 'records')
+  block(
+    `this role may not modify project files (${path.relative(root, abs)}); it may only create findings under .lx-congress/records/proposals/`
+  );
 process.exit(0);
