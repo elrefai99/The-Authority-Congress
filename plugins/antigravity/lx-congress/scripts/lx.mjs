@@ -240,10 +240,26 @@ commands.state = ({ pos, flags }) => {
   if (!ok) die(`illegal transition ${from} -> ${to}. Allowed: ${[...(TRANSITIONS[from] || []), 'EXECUTION_PAUSED', 'EXECUTION_CANCELLED'].join(', ')}. Use "override" only on explicit Presidential instruction.`);
   st.state = to;
   if (from === 'EXECUTION_PAUSED') delete st.pausedFrom;
-  const record = writeStateRecord(id, st, from, to);
+  const record = st.pendingSnapshot?.state === from
+    ? { file: st.pendingSnapshot.file, reused: true }
+    : writeStateRecord(id, st, from, to);
+  delete st.pendingSnapshot;
   writeState(id, st);
   appendHistory(id, actor, `${from} -> ${to}${reason}`);
   out({ ...st, stateRecord: record });
+};
+
+commands.snapshot = ({ pos, flags }) => {
+  const id = pos[0];
+  if (!id) die('usage: snapshot <id> [--next <state>]');
+  const st = readState(id);
+  const next = String(flags.next || st.state);
+  if (!ALL_STATES.includes(next)) die(`unknown state ${next}`);
+  const record = writeStateRecord(id, st, st.state, next);
+  st.pendingSnapshot = { state: st.state, file: record.file };
+  writeState(id, st);
+  appendHistory(id, 'orchestrator', `stage snapshot written: ${record.file}`);
+  out(record);
 };
 
 commands.round = ({ pos }) => {
@@ -397,7 +413,10 @@ commands.override = ({ flags, pos }) => {
   if (!fs.existsSync(file)) fs.writeFileSync(file, `# Presidential decisions: ${id}\n\nAppend-only record of every PRESIDENTIAL_OVERRIDE.\n`);
   fs.appendFileSync(file, `\n## PRESIDENTIAL_OVERRIDE ${n}\n\n- Date and time: ${now.iso} (${now.tz})\n- Stage being overridden: ${flags.stage}\n- Original decision: ${flags.original}\n- Presidential instruction: ${flags.instruction}\n- Reason (if provided): ${flags.reason && flags.reason !== true ? flags.reason : 'not provided'}\n- Next authorized action: ${flags.next && flags.next !== true ? flags.next : `Continue at ${to}`}\n`);
   const from = st.state; st.counters.overrides = n; st.state = to; delete st.pausedFrom;
-  const stateRecord = writeStateRecord(id, st, from, to);
+  const stateRecord = st.pendingSnapshot?.state === from
+    ? { file: st.pendingSnapshot.file, reused: true }
+    : writeStateRecord(id, st, from, to);
+  delete st.pendingSnapshot;
   writeState(id, st);
   appendHistory(id, 'PRESIDENT', `PRESIDENTIAL_OVERRIDE ${n}: ${from} -> PRESIDENTIAL_OVERRIDE -> ${to} (${flags.instruction})`);
   out({ override: n, from, to, record: rel(file), stateRecord });
