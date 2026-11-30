@@ -1,8 +1,10 @@
 ---
 name: tac-congress
-description: Congress consultation.
+description: Request independent Congress analysis without opening a formal workflow or implementing changes.
 ---
 
 # Congress consultation
 
-Consult the five Congress agents only: `lx-product-analyst`, `lx-software-architect`, `lx-senior-engineer`, `lx-security-reliability`, and `lx-devils-advocate`. Return independent opinions and synthesize agreements, disagreements, risks, and recommendations. Advisory only: do not create a proposal, open a formal round, vote, tally, change workflow state, call Shoura or The Authority, or implement anything.
+Resolve `agents/<role>.md` from the installed TAC plugin root, not the target repository. Dispatch separate native subagents with these bundled role prompts: `product-analyst`, `software-architect`, `senior-engineer`, `security-reliability`, and `devils-advocate`.
+
+Return each role's independent opinion, then summarize agreements, disagreements, risks, and recommendations. Do not create records, vote, tally, change workflow state, call Shoura or The Authority, or implement changes. If native subagents are unavailable, report that limitation without simulating roles.
