@@ -41,11 +41,11 @@ const startCongress = (id) => {
   transition(id, 'CONGRESS_DELIBERATION');
   assertRun(run('round', id, 'congress'), 0, 'Congress round creation failed');
 };
-const voteFile = (decision, objection = null) =>
-  `DECISION: ${decision}\nMAIN_POSITION: The current proposal meets the defined acceptance needs with bounded implementation scope.\nASSUMPTIONS: Existing account data behavior matches the repository evidence reviewed for this vote.\nSTRONGEST_COUNTERARGUMENT: Concurrent writes could still expose a migration failure not covered by current evidence.\nDECISION_CHANGING_EVIDENCE: A reproducible data-loss case would change this vote to reject pending a fix.\nSUPPORTING_EVIDENCE: The proposal defines acceptance checks and rollback behavior for account data.\nRISKS_AND_LIMITATIONS: Runtime checks cannot prove host isolation or semantic correctness of every test.\nJUSTIFICATION: Approve because the proposal addresses the stated risks and required behavior.\nEVIDENCE: The proposal defines acceptance checks and rollback behavior for account data.\nEVIDENCE_REF: proposal-v1.md#Acceptance\nEVIDENCE_QUOTE: \"The proposal preserves account data and verifies rollback behavior.\"\nOBJECTIONS_ADDRESSED: ${objection ? objection.id : 'none'}\n${objection ? `OBJECTION_RESOLUTION: ${objection.id} - ${objection.status === 'OPEN' ? 'UNRESOLVED' : 'RESOLVED'}: The proposal's rollback acceptance check addresses this specific concern and its disposition. | EVIDENCE_REF: proposal-v1.md#Acceptance\n` : ''}`;
-const writeVotes = (id, directory, agents, decision, objection = null) => {
+const voteFile = (decision, objection = null, version = 1) =>
+  `DECISION: ${decision}\nMAIN_POSITION: The current proposal meets the defined acceptance needs with bounded implementation scope.\nASSUMPTIONS: Existing account data behavior matches the repository evidence reviewed for this vote.\nSTRONGEST_COUNTERARGUMENT: Concurrent writes could still expose a migration failure not covered by current evidence.\nDECISION_CHANGING_EVIDENCE: A reproducible data-loss case would change this vote to reject pending a fix.\nSUPPORTING_EVIDENCE: The proposal defines acceptance checks and rollback behavior for account data.\nRISKS_AND_LIMITATIONS: Runtime checks cannot prove host isolation or semantic correctness of every test.\nJUSTIFICATION: Approve because the proposal addresses the stated risks and required behavior.\nEVIDENCE: The proposal defines acceptance checks and rollback behavior for account data.\nEVIDENCE_REF: proposal-v${version}.md#Acceptance\nEVIDENCE_QUOTE: \"The proposal preserves account data and verifies rollback behavior.\"\nOBJECTIONS_ADDRESSED: ${objection ? objection.id : 'none'}\n${objection ? `OBJECTION_RESOLUTION: ${objection.id} - ${objection.status === 'OPEN' ? 'UNRESOLVED' : 'RESOLVED'}: The proposal preserves account data and verifies rollback behavior. | EVIDENCE_REF: proposal-v${version}.md#Acceptance | EVIDENCE_QUOTE: \"The proposal preserves account data and verifies rollback behavior.\"\n` : ''}`;
+const writeVotes = (id, directory, agents, decision, objection = null, version = 1) => {
   const folder = path.join('.lx-congress', 'records', 'proposals', id, directory);
-  for (const agent of agents) write(path.join(folder, `${agent}.md`), voteFile(decision, objection));
+  for (const agent of agents) write(path.join(folder, `${agent}.md`), voteFile(decision, objection, version));
   return folder;
 };
 const passCongress = (id, directory = 'congress-votes') => {
@@ -68,7 +68,7 @@ const authorizeAuthority = (id, directory = 'shoura-votes') => {
   const agents = JSON.parse(run('status', id).stdout).state.panels.shoura;
   directory = writeVotes(id, directory, agents, 'APPROVE');
   const tally = run('tally', id, '--panel', 'shoura', '--dir', directory, '--objections', 'none');
-  assert.equal(JSON.parse(tally.stdout).result, 'PASS');
+  assert.equal(JSON.parse(tally.stdout).result, 'PASS', tally.stdout);
   transition(id, 'SHOURA_APPROVED');
   transition(id, 'AUTHORITY');
 };
@@ -166,6 +166,26 @@ test('question gate preserves Arabic text and separates distinct task questions'
   assert.equal(JSON.parse(result.stdout).results[0].ok, true);
 });
 
+test('Arabic proposal evidence is retrieved and tallied', () => {
+  const id = createProposal();
+  const arabicProposal = write('arabic-proposal.md', '## القبول\nيحمي الملخص بيانات الحساب ويدعم التراجع.\n');
+  assertRun(run('report', id, '--kind', 'proposal', '--body-file', arabicProposal), 0);
+  startCongress(id);
+  const agents = JSON.parse(run('status', id).stdout).state.panels.congress;
+  const directory = path.join('.lx-congress', 'records', 'proposals', id, 'arabic-votes');
+  for (const agent of agents) {
+    const vote = voteFile('APPROVE', null, 2)
+      .replace('The proposal defines acceptance checks and rollback behavior for account data.', 'الملخص يحمي بيانات الحساب ويدعم التراجع.')
+      .replace('proposal-v2.md#Acceptance', 'proposal-v2.md#القبول')
+      .replace('The proposal preserves account data and verifies rollback behavior.', 'يحمي الملخص بيانات الحساب ويدعم التراجع.');
+    write(path.join(directory, `${agent}.md`), vote);
+  }
+  transition(id, 'CONGRESS_VOTING');
+  const tally = run('tally', id, '--panel', 'congress', '--dir', directory, '--objections', 'none');
+  assertRun(tally, 0);
+  assert.equal(JSON.parse(tally.stdout).result, 'PASS', tally.stdout);
+});
+
 test('vote tally binds trusted members, thresholds, evidence, objections, versions, and discussion rounds', () => {
   const id = createProposal();
   startCongress(id);
@@ -199,7 +219,7 @@ test('vote tally binds trusted members, thresholds, evidence, objections, versio
   write(path.join(voteDir, 'devils-advocate.md'), 'DECISION: APPROVE\nMAIN_POSITION: This vote supports the plan based on migration and rollback evidence.\nASSUMPTIONS: Existing tests represent all relevant account write behaviors.\nSTRONGEST_COUNTERARGUMENT: The tests may not expose a concurrent rollback race.\nDECISION_CHANGING_EVIDENCE: A reproduced data loss case would change the decision.\nSUPPORTING_EVIDENCE: The proposal includes a rollback acceptance test.\nRISKS_AND_LIMITATIONS: The runtime cannot prove the quality of unexecuted tests.\nJUSTIFICATION: The vote is supported by detailed migration considerations and thorough review of the proposal.\nEVIDENCE: The plan contains relevant statements about migration safety and system quality.\nEVIDENCE_REF: missing-plan.md#acceptance\nOBJECTIONS_ADDRESSED: OB-0001\nOBJECTION_RESOLUTION: OB-0001 - RESOLVED: The proposal adds a rollback acceptance check that addresses the concern. | EVIDENCE_REF: proposal-v1.md#Acceptance\n');
   result = run('tally', id, '--panel', 'congress', '--dir', voteDir, '--objections', 'OB-0001');
   assert.equal(JSON.parse(result.stdout).result, 'INCOMPLETE');
-  assert.ok(JSON.parse(result.stdout).invalid[0].problems.some((problem) => problem.includes('EVIDENCE_REF')));
+  assert.ok(JSON.parse(result.stdout).invalid[0].problems.some((problem) => problem.includes('MISSING_SOURCE')));
 
   result = run('tally', id, '--panel', 'congress', '--dir', voteDir, '--objections', 'OB-0001', '--threshold', '1');
   assertRun(result, 1, 'caller-controlled threshold unexpectedly accepted');
@@ -212,6 +232,9 @@ test('vote tally binds trusted members, thresholds, evidence, objections, versio
   result = run('tally', id, '--panel', 'congress', '--dir', voteDir, '--objections', 'OB-0001');
   assert.equal(JSON.parse(result.stdout).result, 'INCOMPLETE');
   assert.ok(JSON.parse(result.stdout).invalid[0].problems.some((problem) => problem.includes('QUOTE_NOT_FOUND')));
+  write(firstVote, voteFile('APPROVE', objection).replace('proposal-v1.md#Acceptance', 'proposal-v1.md#MissingSection'));
+  result = run('tally', id, '--panel', 'congress', '--dir', voteDir, '--objections', 'OB-0001');
+  assert.equal(JSON.parse(result.stdout).evidenceChecks[agents[0]].status, 'MISSING_LOCATION');
   write('evidence-conflict.md', '## Evidence\nThe proposal does not preserve account data and verifies rollback behavior.\n');
   write(firstVote, voteFile('APPROVE', objection)
     .replace('proposal-v1.md#Acceptance', 'evidence-conflict.md#Evidence')
@@ -222,6 +245,10 @@ test('vote tally binds trusted members, thresholds, evidence, objections, versio
   for (const agent of agents) write(path.join(voteDir, `${agent}.md`), voteFile('APPROVE', objection));
   result = run('tally', id, '--panel', 'congress', '--dir', voteDir, '--objections', 'OB-0001');
   assert.equal(JSON.parse(result.stdout).result, 'PASS');
+  const tally = JSON.parse(result.stdout);
+  assert.equal(tally.evidenceChecks[agents[0]].status, 'RELEVANT_QUOTE');
+  assert.equal(tally.evidenceChecks[agents[0]].semanticCorrectness, 'UNVERIFIED');
+  assert.match(tally.evidenceChecks[agents[0]].retrievedExcerpt, /preserves account data/);
   assertRun(run('new', 'Injected panel', '--tier', 'complex', '--congress', 'developer'), 1, 'caller changed council membership');
   assert.equal(run('tally', id, '--panel', 'congress', '--dir', voteDir).status, 1);
 });
@@ -254,6 +281,16 @@ test('runtime execution records real QA output and rejects failed checks', () =>
   const result = run('check', 'qa-fail.md', '--qa', '--id', id);
   assertRun(result, 1, 'QA with a failed command unexpectedly passed');
   assert.equal(JSON.parse(run('status', id).stdout).state.qaRecords[0].result, 'FAIL');
+  transition(id, 'QA_FAILED');
+  transition(id, 'AUTHORITY');
+  transition(id, 'QA_VALIDATION');
+  const recovered = runQaTest(id, 'qa-recovered.test.mjs');
+  assertRun(recovered, 0, 'recovery QA command failed');
+  const recoveredRecord = JSON.parse(recovered.stdout);
+  write('qa-recovered.md', qaReport('| Unit tests | PASS | EXECUTION:' + recoveredRecord.id + ' |', [qaLine(id, recoveredRecord)]));
+  assertRun(run('check', 'qa-recovered.md', '--qa', '--id', id), 0, 'recovered QA evidence failed');
+  transition(id, 'AUTHORITY_REVIEW');
+  assert.equal(JSON.parse(run('status', id).stdout).state.state, 'AUTHORITY_REVIEW');
 });
 
 test('QA rejects fabricated exit codes and reports without runtime provenance', () => {
@@ -316,9 +353,20 @@ test('write guard blocks traversal and symlink escapes', () => {
   assert.equal(invoke(path.join('.lx-congress', 'records', 'proposals', 'escape', 'written.md')).status, 2);
   const id = createProposal();
   startCongress(id);
-  const escapedEvidence = run('objection', id, 'open', '--by', 'software-architect', '--text', 'External content may expose information outside this project boundary.', '--ref', 'escape/evidence.md');
-  assertRun(escapedEvidence, 1, 'evidence symlink escaped the project root');
-  assert.match(escapedEvidence.stderr, /existing evidence file or section/);
+  const proposalDir = path.join(temp, '.lx-congress', 'records', 'proposals', id);
+  fs.symlinkSync(outside, path.join(proposalDir, 'escape'), 'junction');
+  const agents = JSON.parse(run('status', id).stdout).state.panels.congress;
+  const voteDir = path.join('.lx-congress', 'records', 'proposals', id, 'escape-votes');
+  for (const agent of agents) {
+    const vote = voteFile('APPROVE')
+      .replace('proposal-v1.md#Acceptance', 'escape/evidence.md#Evidence')
+      .replace('The proposal preserves account data and verifies rollback behavior.', 'secret evidence');
+    write(path.join(voteDir, `${agent}.md`), vote);
+  }
+  transition(id, 'CONGRESS_VOTING');
+  const escapedEvidence = run('tally', id, '--panel', 'congress', '--dir', voteDir, '--objections', 'none');
+  assert.equal(JSON.parse(escapedEvidence.stdout).result, 'INCOMPLETE');
+  assert.equal(JSON.parse(escapedEvidence.stdout).evidenceChecks[agents[0]].status, 'INACCESSIBLE_SOURCE');
 });
 
 test('workflow distinguishes Shoura revision from rejection and invalidates approvals on version changes', () => {
@@ -345,6 +393,20 @@ test('workflow distinguishes Shoura revision from rejection and invalidates appr
   const status = JSON.parse(run('status', id).stdout);
   assert.equal(status.state.state, 'CONGRESS_VOTING');
   assertRun(run('state', id, '--to', 'SHOURA_APPROVED'), 1, 'illegal transition unexpectedly passed');
+  const congressVotes = JSON.parse(run('status', id).stdout).state.panels.congress;
+  const congressDir = writeVotes(id, 'revision-congress-votes', congressVotes, 'APPROVE', null, 2);
+  const congressTally = run('tally', id, '--panel', 'congress', '--dir', congressDir, '--objections', 'none');
+  assert.equal(JSON.parse(congressTally.stdout).result, 'PASS', congressTally.stdout);
+  transition(id, 'SHOURA_REVIEW');
+  assertRun(run('round', id, 'shoura'), 0, 'Shoura could not review the revised proposal');
+  transition(id, 'SHOURA_VOTING');
+  const shouraVotes = JSON.parse(run('status', id).stdout).state.panels.shoura;
+  const revisionShouraDir = writeVotes(id, 'revision-shoura-votes', shouraVotes, 'APPROVE', null, 2);
+  const shouraTally = run('tally', id, '--panel', 'shoura', '--dir', revisionShouraDir, '--objections', 'none');
+  assert.equal(JSON.parse(shouraTally.stdout).result, 'PASS', shouraTally.stdout);
+  transition(id, 'SHOURA_APPROVED');
+  transition(id, 'AUTHORITY');
+  assert.equal(JSON.parse(run('status', id).stdout).state.state, 'AUTHORITY');
 });
 
 test('Congress rejection and tied votes cannot advance to Shoura', () => {
@@ -405,6 +467,10 @@ test('final completion requires interactive Presidential acceptance', () => {
   assertRun(qa, 0, 'valid QA evidence failed');
   assert.equal(transition(id, 'AUTHORITY_REVIEW'), 'AUTHORITY_REVIEW');
   assert.equal(transition(id, 'PRESIDENT_ACCEPTANCE'), 'PRESIDENT_ACCEPTANCE');
+  const delivery = write('delivery.md', 'Implementation task completed. QA ran the recorded passing command. Presidential acceptance remains pending.\n');
+  const report = run('report', id, '--kind', 'delivery', '--body-file', delivery);
+  assertRun(report, 0, 'final delivery report failed');
+  assert.ok(fs.existsSync(path.join(temp, JSON.parse(report.stdout).file)));
   assertRun(run('state', id, '--to', 'COMPLETED'), 1, 'completion without acceptance passed');
   assertRun(run('state', id, '--to', 'COMPLETED', '--acceptance', 'ACCEPT', '--actor', 'PRESIDENT'), 1, 'caller-supplied acceptance passed without a console');
 });

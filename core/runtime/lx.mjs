@@ -876,6 +876,7 @@ commands.tally = ({ pos, flags }) => {
   const dirAbs = path.resolve(ROOT, String(flags.dir));
   if (!withinPath(dirAbs, propDir(id))) die('--dir must be inside this proposal record');
   const votes = {};
+  const evidenceChecks = {};
   const missing = [];
   const invalid = [];
   const currentObjections = (st.objections || []).filter((item) => item.proposalVersion === st.version);
@@ -903,7 +904,7 @@ commands.tally = ({ pos, flags }) => {
     const evidenceRef = text.match(/^EVIDENCE_REF:\s*(.+)$/im)?.[1] || '';
     const evidenceQuote = text.match(/^EVIDENCE_QUOTE:\s*"([\s\S]*?)"\s*$/im)?.[1] || '';
     const addressed = text.match(/^OBJECTIONS_ADDRESSED:\s*(.*)$/im)?.[1] || '';
-    const resolutions = [...text.matchAll(/^OBJECTION_RESOLUTION:\s*([A-Z]+-\d+)\s*[-:]\s*(RESOLVED|UNRESOLVED):\s*(.+?)\s*\|\s*EVIDENCE_REF:\s*(\S+)\s*$/gim)].map((match) => [match[0], match[1], match[3], match[4], match[2]]);
+    const resolutions = [...text.matchAll(/^OBJECTION_RESOLUTION:\s*([A-Z]+-\d+)\s*[-:]\s*(RESOLVED|UNRESOLVED):\s*(.+?)\s*\|\s*EVIDENCE_REF:\s*(\S+)\s*\|\s*EVIDENCE_QUOTE:\s*"(.+?)"\s*$/gim)].map((match) => [match[0], match[1], match[3], match[4], match[5], match[2]]);
     const voteProblems = [];
     for (const section of REASONING_SECTIONS) {
       const value = text.match(new RegExp(`^${section}\\s*(.+)$`, 'im'))?.[1] || '';
@@ -915,20 +916,23 @@ commands.tally = ({ pos, flags }) => {
     if (!meaningful(evidenceRef, 5) || !/[\/.#:]|\b(?:test|command|criterion|finding)\b/i.test(evidenceRef))
       voteProblems.push('EVIDENCE_REF needs a verifiable artifact, test, command, criterion, or finding');
     const evidenceCheck = checkEvidence(evidence, evidenceRef, evidenceQuote, id);
+    evidenceChecks[agent] = { ...evidenceCheck, retrievedExcerpt: evidenceCheck.status === 'RELEVANT_QUOTE' ? evidenceQuote : null };
     if (!['RELEVANT_QUOTE'].includes(evidenceCheck.status))
       voteProblems.push(`evidence ${evidenceCheck.status}: ${evidenceRef}`);
     const addressedIds = listOf(addressed.replace(/\bnone\b/i, ''));
     const unaddressed = objections.filter((id) => !addressedIds.includes(id));
     if ((objections.length && unaddressed.length) || (!objections.length && !/^none$/i.test(addressed.trim())))
       voteProblems.push(`unaddressed objections: ${unaddressed.length ? unaddressed.join(', ') : 'declare none'}`);
-    for (const id of objections) {
-      const resolution = resolutions.find(([, found]) => found === id) || [];
-      const objection = currentObjections.find((item) => item.id === id);
+    for (const objectionId of objections) {
+      const resolution = resolutions.find(([, found]) => found === objectionId) || [];
+      const objection = currentObjections.find((item) => item.id === objectionId);
       const expectedStatus = objection?.status === 'OPEN' ? 'UNRESOLVED' : 'RESOLVED';
-      if (resolution[4] !== expectedStatus) voteProblems.push(`objection ${id} requires a ${expectedStatus} disposition`);
+      if (resolution[5] !== expectedStatus) voteProblems.push(`objection ${objectionId} requires a ${expectedStatus} disposition`);
       if (!meaningful(resolution[2]) || !meaningful(resolution[3], 5) || !/[\/.#:]|\b(?:test|command|criterion|finding)\b/i.test(resolution[3] || ''))
-        voteProblems.push(`missing resolved disposition with evidence reference for ${id}`);
-      if (!evidenceExists(resolution[3], pos[0])) voteProblems.push(`objection resolution evidence does not resolve for ${id}`);
+        voteProblems.push(`missing resolved disposition with evidence reference for ${objectionId}`);
+      const resolutionEvidence = checkEvidence(resolution[2], resolution[3], resolution[4], id);
+      if (resolutionEvidence.status !== 'RELEVANT_QUOTE')
+        voteProblems.push(`objection resolution evidence ${resolutionEvidence.status} for ${objectionId}`);
     }
     if (voteProblems.length) {
       invalid.push({ agent, found: d, problems: voteProblems });
@@ -961,6 +965,7 @@ commands.tally = ({ pos, flags }) => {
     threshold,
     counts,
     votes,
+    evidenceChecks,
     missing,
     invalid,
     blockers,
