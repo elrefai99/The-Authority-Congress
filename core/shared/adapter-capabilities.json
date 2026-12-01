@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "verificationStatuses": [
+    "VERIFIED",
+    "UNVERIFIED",
+    "UNSUPPORTED"
+  ],
+  "trustBoundary": "TAC prompts and local JavaScript cannot authenticate host agents or constrain a process with unrestricted access to its operating system account.",
+  "adapters": {
+    "claude-code": {
+      "discussion": "SUPPORTED",
+      "proposalWorkflow": "SUPPORTED",
+      "independentReview": "SUPPORTED",
+      "execution": "SUPPORTED",
+      "qa": "SUPPORTED",
+      "agentIdentity": "UNSUPPORTED",
+      "governanceAuthorization": "UNVERIFIED",
+      "filesystemIsolation": "UNVERIFIED",
+      "executionIsolation": "UNVERIFIED",
+      "verificationStatus": "UNVERIFIED"
+    },
+    "codex": {
+      "discussion": "SUPPORTED",
+      "proposalWorkflow": "SUPPORTED",
+      "independentReview": "SUPPORTED",
+      "execution": "SUPPORTED",
+      "qa": "SUPPORTED",
+      "agentIdentity": "UNSUPPORTED",
+      "governanceAuthorization": "UNVERIFIED",
+      "filesystemIsolation": "UNVERIFIED",
+      "executionIsolation": "UNVERIFIED",
+      "verificationStatus": "UNVERIFIED"
+    },
+    "antigravity": {
+      "discussion": "SUPPORTED",
+      "proposalWorkflow": "SUPPORTED",
+      "independentReview": "SUPPORTED",
+      "execution": "SUPPORTED",
+      "qa": "SUPPORTED",
+      "agentIdentity": "UNSUPPORTED",
+      "governanceAuthorization": "UNVERIFIED",
+      "filesystemIsolation": "UNVERIFIED",
+      "executionIsolation": "UNVERIFIED",
+      "verificationStatus": "UNVERIFIED"
+    },
+    "cursor": {
+      "discussion": "SUPPORTED",
+      "proposalWorkflow": "SUPPORTED",
+      "independentReview": "SUPPORTED",
+      "execution": "SUPPORTED",
+      "qa": "SUPPORTED",
+      "agentIdentity": "UNSUPPORTED",
+      "governanceAuthorization": "UNVERIFIED",
+      "filesystemIsolation": "UNVERIFIED",
+      "executionIsolation": "UNVERIFIED",
+      "verificationStatus": "UNVERIFIED"
+    }
+  }
+}
