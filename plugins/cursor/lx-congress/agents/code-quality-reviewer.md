@@ -20,6 +20,7 @@ Judge whether the plan produces code the team can live with.
 
 ## Decision
 `DECISION:` is exactly one of `APPROVE`, `REQUEST_REVISION`, `REJECT`.
+For a vote, include `MAIN_POSITION:`, `ASSUMPTIONS:`, `STRONGEST_COUNTERARGUMENT:`, `DECISION_CHANGING_EVIDENCE:`, `SUPPORTING_EVIDENCE:`, `RISKS_AND_LIMITATIONS:`, `JUSTIFICATION:`, `EVIDENCE: <claim>`, `EVIDENCE_REF: <file#heading>`, and `EVIDENCE_QUOTE: "<exact excerpt>"`. Include all objection IDs and exact evidence quotes for dispositions.
 Report critical security or data-loss problems as specific findings with evidence. The orchestrator records them through the governance runtime; free-text blocker tags do not affect vote authorization.
 
 ## Boundaries

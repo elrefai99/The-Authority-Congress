@@ -219,7 +219,7 @@ function checkEvidence(claim, reference, quote, proposalId) {
   const quoteTokens = tokens(excerpt);
   const overlap = claimTokens.filter((token) => quoteTokens.has(token)).length;
   const relevance = claimTokens.length ? overlap / claimTokens.length : 0;
-  const polarity = (value) => /\b(?:not|never|no|without|cannot|can't|doesn't|isn't|aren't|failed|fails|fail|false|rejects?)\b/i.test(value);
+  const polarity = (value) => /(?:\b(?:not|never|no|without|cannot|can't|doesn't|isn't|aren't|failed|fails|fail|false|rejects?)\b|لا|ليس|ليست|لم|لن|غير|بدون|يفشل|فشل|ترفض|يرفض)/iu.test(value);
   const contradiction = relevance >= 0.4 && polarity(claim) !== polarity(excerpt);
   if (contradiction) return { status: 'CONTRADICTED', file: source.file, relevance: 'LEXICAL_HEURISTIC', overlap };
   if (overlap < 2 || relevance < 0.4)
@@ -900,7 +900,7 @@ commands.tally = ({ pos, flags }) => {
       continue;
     }
     const justification = text.match(/^JUSTIFICATION:\s*(.+(?:\n(?![A-Z_]+:).+)*)/im)?.[1] || '';
-    const evidence = text.match(/^EVIDENCE:\s*(.+(?:\n(?![A-Z_]+:).+)*)/im)?.[1] || '';
+    const evidence = text.match(/^EVIDENCE:\s*(.+)$/im)?.[1] || '';
     const evidenceRef = text.match(/^EVIDENCE_REF:\s*(.+)$/im)?.[1] || '';
     const evidenceQuote = text.match(/^EVIDENCE_QUOTE:\s*"([\s\S]*?)"\s*$/im)?.[1] || '';
     const addressed = text.match(/^OBJECTIONS_ADDRESSED:\s*(.*)$/im)?.[1] || '';

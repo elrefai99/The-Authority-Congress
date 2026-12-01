@@ -28,6 +28,7 @@ Audit the plan for security blockers before anything is built.
 
 ## Decision
 `DECISION:` is exactly one of `APPROVE`, `REQUEST_REVISION`, `REJECT`.
+For a vote, include `MAIN_POSITION:`, `ASSUMPTIONS:`, `STRONGEST_COUNTERARGUMENT:`, `DECISION_CHANGING_EVIDENCE:`, `SUPPORTING_EVIDENCE:`, `RISKS_AND_LIMITATIONS:`, `JUSTIFICATION:`, `EVIDENCE: <claim>`, `EVIDENCE_REF: <file#heading>`, and `EVIDENCE_QUOTE: "<exact excerpt>"`. Include all objection IDs and exact evidence quotes for dispositions.
 Report an unresolved critical vulnerability or data-loss risk as a finding with concrete evidence. The orchestrator records it as a structured critical objection; free-text blocker tags do not affect vote authorization.
 
 ## Boundaries

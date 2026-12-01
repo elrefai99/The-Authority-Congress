@@ -168,17 +168,25 @@ test('question gate preserves Arabic text and separates distinct task questions'
 
 test('Arabic proposal evidence is retrieved and tallied', () => {
   const id = createProposal();
-  const arabicProposal = write('arabic-proposal.md', '## القبول\nيحمي الملخص بيانات الحساب ويدعم التراجع.\n');
-  assertRun(run('report', id, '--kind', 'proposal', '--body-file', arabicProposal), 0);
+  const heading = '\u0627\u0644\u0642\u0628\u0648\u0644';
+  const claim = '\u064a\u062d\u0645\u064a \u0627\u0644\u0645\u0644\u062e\u0635 \u0628\u064a\u0627\u0646\u0627\u062a \u0627\u0644\u062d\u0633\u0627\u0628 \u0648\u064a\u062f\u0639\u0645 \u0627\u0644\u062a\u0631\u0627\u062c\u0639.';
+  const proposal = write('arabic-proposal.md', '## ' + heading + '\n' + claim + '\n');
+  assertRun(run('report', id, '--kind', 'proposal', '--body-file', proposal), 0);
   startCongress(id);
   const agents = JSON.parse(run('status', id).stdout).state.panels.congress;
   const directory = path.join('.lx-congress', 'records', 'proposals', id, 'arabic-votes');
   for (const agent of agents) {
-    const vote = voteFile('APPROVE', null, 2)
-      .replace('The proposal defines acceptance checks and rollback behavior for account data.', 'الملخص يحمي بيانات الحساب ويدعم التراجع.')
-      .replace('proposal-v2.md#Acceptance', 'proposal-v2.md#القبول')
-      .replace('The proposal preserves account data and verifies rollback behavior.', 'يحمي الملخص بيانات الحساب ويدعم التراجع.');
-    write(path.join(directory, `${agent}.md`), vote);
+    const vote = voteFile('APPROVE', null, 2).replace(/\r?\n/g, '\n');
+    const lines = vote.split('\n').map((line) => line.startsWith('EVIDENCE: ')
+      ? 'EVIDENCE: ' + claim
+      : line.startsWith('EVIDENCE_REF: ')
+        ? 'EVIDENCE_REF: proposal-v2.md#' + heading
+        : line.startsWith('EVIDENCE_QUOTE: ')
+          ? 'EVIDENCE_QUOTE: "' + claim + '"'
+          : line.startsWith('OBJECTION_RESOLUTION: ')
+            ? ''
+            : line);
+    write(path.join(directory, agent + '.md'), lines.join('\n'));
   }
   transition(id, 'CONGRESS_VOTING');
   const tally = run('tally', id, '--panel', 'congress', '--dir', directory, '--objections', 'none');
@@ -385,7 +393,7 @@ test('workflow distinguishes Shoura revision from rejection and invalidates appr
   assertRun(run('state', id, '--to', 'SHOURA_REJECTED'), 1, 'revision request was recorded as outright rejection');
   for (const state of ['SHOURA_RETURNED', 'REVISION_REQUIRED', 'CONGRESS_DELIBERATION'])
     assert.equal(transition(id, state), state);
-  const body = write('proposal-v2-body.md', '## Acceptance\nThe revised proposal preserves account data and verifies rollback behavior.\n');
+  const body = write('proposal-v2-body.md', '## Acceptance\nThe proposal preserves account data and verifies rollback behavior.\n');
   assertRun(run('report', id, '--kind', 'proposal', '--body-file', body), 0, 'revision proposal creation failed');
   assertRun(run('round', id, 'congress'), 0, 'revision Congress round creation failed');
   transition(id, 'CONGRESS_VOTING');
