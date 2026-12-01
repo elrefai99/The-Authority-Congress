@@ -9,6 +9,8 @@ const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
 const exists = (file) => assert.ok(fs.existsSync(file), `Missing: ${file}`);
 
 const roles = readJson(path.join(root, 'core', 'roles.json')).roles;
+const capabilities = readJson(path.join(root, 'core', 'shared', 'adapter-capabilities.json'));
+const governance = readJson(path.join(root, 'core', 'governance.json'));
 const skills = ['lx-congress', 'tac', 'tac-congress', 'tac-shoura', 'tac-authority', 'tac-veto'];
 const targets = ['claude-code', 'codex', 'antigravity', 'cursor'];
 
@@ -39,6 +41,10 @@ assert.equal(roles.filter((role) => role.authority === 'congress').length, 5);
 assert.equal(roles.filter((role) => role.authority === 'shoura').length, 4);
 assert.equal(roles.filter((role) => role.authority === 'authority').length, 3);
 assert.equal(roles.filter((role) => role.id === 'developer').length, 1);
+assert.equal(governance.tiers.simple.congressThreshold, 1);
+assert.equal(governance.tiers.simple.shouraThreshold, 1);
+assert.equal(governance.tiers.complex.congressThreshold, 3);
+assert.equal(governance.tiers.complex.shouraThreshold, 3);
 
 for (const role of roles) exists(path.join(root, 'core', 'roles', `${role.id}.md`));
 
@@ -62,12 +68,17 @@ for (const target of targets) {
   }
   for (const file of [
     'references/agent-roster.md',
+    'references/adapter-capabilities.json',
     'references/dispatch-protocol.md',
+    'references/governance.json',
     'references/state-machine.md',
     'scripts/lx.mjs',
     'scripts/guard.mjs',
   ])
     exists(path.join(pluginRoot, file));
+  assert.deepEqual(readJson(path.join(pluginRoot, 'references/adapter-capabilities.json')), capabilities);
+  assert.deepEqual(readJson(path.join(pluginRoot, 'references/governance.json')), governance);
+  assert.equal(capabilities.adapters[target].verificationStatus, 'UNVERIFIED');
   const files = listFiles(pluginRoot);
   assert.deepEqual(files, listFiles(distRoot));
   for (const file of files)
@@ -142,6 +153,8 @@ const runtime = fs.readFileSync(path.join(root, 'core', 'runtime', 'lx.mjs'), 'u
 assert.match(runtime, /commands\.snapshot/);
 assert.match(runtime, /pendingSnapshot\?\.state === from/);
 assert.match(runtime, /President's original request/);
+assert.match(runtime, /commands\.run/);
+assert.match(runtime, /proposalVersion: st\.version/);
 assert.match(example, /## President's original request/);
 for (const target of ['codex', 'antigravity', 'cursor']) {
   const skill = fs.readFileSync(path.join(root, 'plugins', target, 'lx-congress', 'skills', 'tac', 'SKILL.md'), 'utf8');

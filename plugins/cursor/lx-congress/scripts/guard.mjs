@@ -25,12 +25,20 @@ const ti = input.tool_input || {};
 const target = ti.file_path || ti.notebook_path || ti.path;
 if (!target) process.exit(0); // not a file write we understand (e.g. other tool); nothing to guard
 
-const root = path.resolve(process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd());
+const root = fs.realpathSync(path.resolve(process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd()));
 const abs = path.resolve(root, target);
 const within = (child, parent) => {
   const r = path.relative(parent, child);
   return r === '' || (!r.startsWith('..') && !path.isAbsolute(r));
 };
+
+let existing = abs;
+while (!fs.existsSync(existing)) {
+  const parent = path.dirname(existing);
+  if (parent === existing) block('could not resolve target path; blocking write');
+  existing = parent;
+}
+if (!within(fs.realpathSync(existing), root)) block('target resolves outside the project root; blocking write');
 
 const lx = path.join(root, '.lx-congress');
 const records = path.join(lx, 'records', 'proposals');

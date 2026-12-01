@@ -4,7 +4,8 @@
 // Judgment stays with the agents; this script never decides what a finding means.
 import fs from 'node:fs';
 import path from 'node:path';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const SELF = fileURLToPath(import.meta.url);
@@ -14,6 +15,15 @@ const SELF_DIR = path.dirname(SELF);
 function die(msg, code = 1) {
   process.stderr.write(`lx: ${msg}\n`);
   process.exit(code);
+}
+function confirmConsolePhrase(phrase, purpose) {
+  if (!process.stdin.isTTY) die(`${purpose} requires an interactive console; caller-supplied identity is not accepted`);
+  process.stderr.write(`Type exactly "${phrase}" to continue: `);
+  const input = [];
+  const byte = Buffer.alloc(1);
+  while (fs.readSync(0, byte, 0, 1, null) === 1 && byte[0] !== 10 && byte[0] !== 13) input.push(byte[0]);
+  process.stderr.write('\n');
+  if (Buffer.from(input).toString('utf8').trim() !== phrase) die(`${purpose} was not confirmed`);
 }
 function out(obj) {
   process.stdout.write((typeof obj === 'string' ? obj : JSON.stringify(obj, null, 2)) + '\n');
@@ -51,7 +61,7 @@ function findRoot() {
 const ROOT = findRoot();
 const LX_DIR = path.join(ROOT, '.lx-congress');
 const PROPOSALS = path.join(LX_DIR, 'records', 'proposals');
-const ROLE_PROMPTS = path.resolve(SELF_DIR, '..', 'agents');
+const ROLE_PROMPTS = [path.resolve(SELF_DIR, '..', 'agents'), path.resolve(SELF_DIR, '..', 'roles')].find((dir) => fs.existsSync(dir));
 
 const pad = (n, w = 2) => String(n).padStart(w, '0');
 
@@ -88,36 +98,36 @@ function uuidV7() {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-const CONGRESS = [
-  'product-analyst',
-  'software-architect',
-  'senior-engineer',
-  'security-reliability',
-  'devils-advocate',
-];
-const SHOURA = ['architecture-reviewer', 'code-quality-reviewer', 'security-reviewer', 'feasibility-reviewer'];
-const TIERS = {
-  simple: { congress: [], shoura: [], developers: 1 },
-  medium: {
-    congress: ['software-architect', 'senior-engineer', 'devils-advocate'],
-    shoura: ['architecture-reviewer', 'code-quality-reviewer'],
-    developers: 2,
-  },
-  complex: { congress: CONGRESS, shoura: SHOURA, developers: 4 },
-};
+const governancePath = [
+  path.resolve(SELF_DIR, '..', 'governance.json'),
+  path.resolve(SELF_DIR, '..', 'references', 'governance.json'),
+].find((file) => fs.existsSync(file));
+if (!governancePath) die('bundled governance.json is missing');
+const GOVERNANCE = JSON.parse(fs.readFileSync(governancePath, 'utf8'));
+if (GOVERNANCE.schemaVersion !== 1 || !Number.isInteger(GOVERNANCE.version) || !GOVERNANCE.tiers)
+  die('bundled governance.json has an unsupported schema');
+const TIERS = GOVERNANCE.tiers;
+for (const [name, tier] of Object.entries(TIERS))
+  for (const panel of ['congress', 'shoura'])
+    if (!Array.isArray(tier[panel]) || !Number.isInteger(tier[`${panel}Threshold`]) || tier[`${panel}Threshold`] < 1 || tier[`${panel}Threshold`] > tier[panel].length)
+      die(`bundled governance tier ${name} has invalid ${panel} policy`);
+const CONGRESS = [...new Set(Object.values(TIERS).flatMap((tier) => tier.congress))];
+const SHOURA = [...new Set(Object.values(TIERS).flatMap((tier) => tier.shoura))];
 const VOTES = {
   congress: ['APPROVE', 'REJECT'],
   shoura: ['APPROVE', 'REQUEST_REVISION', 'REJECT'],
 };
+const GOVERNANCE_VERSION = GOVERNANCE.version;
 
 const TRANSITIONS = {
   DRAFT: ['CONGRESS_DELIBERATION'],
   CONGRESS_DELIBERATION: ['CONGRESS_VOTING'],
-  CONGRESS_VOTING: ['CONGRESS_REJECTED', 'SHOURA_REVIEW'],
+  CONGRESS_VOTING: ['CONGRESS_REJECTED', 'CONGRESS_DELIBERATION', 'SHOURA_REVIEW'],
   CONGRESS_REJECTED: ['CONGRESS_DELIBERATION'],
   SHOURA_REVIEW: ['SHOURA_VOTING'],
-  SHOURA_VOTING: ['SHOURA_APPROVED', 'SHOURA_REJECTED'],
-  SHOURA_REJECTED: ['REVISION_REQUIRED'],
+  SHOURA_VOTING: ['SHOURA_APPROVED', 'SHOURA_RETURNED', 'SHOURA_REJECTED', 'SHOURA_REVIEW'],
+  SHOURA_RETURNED: ['REVISION_REQUIRED'],
+  SHOURA_REJECTED: [],
   REVISION_REQUIRED: ['CONGRESS_DELIBERATION'],
   SHOURA_APPROVED: ['AUTHORITY'],
   AUTHORITY: ['QA_VALIDATION'],
@@ -140,7 +150,47 @@ function propDir(id) {
   if (!fs.existsSync(d)) die(`proposal ${id} not found under ${PROPOSALS}`);
   return d;
 }
-const readState = (id) => JSON.parse(fs.readFileSync(path.join(propDir(id), 'state.json'), 'utf8'));
+function withinPath(child, parent) {
+  const relative = path.relative(parent, child);
+  return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
+}
+function evidenceExists(reference, proposalId) {
+  const [name, anchor] = String(reference || '').split('#', 2);
+  if (!name || path.isAbsolute(name)) return false;
+  const candidates = [path.resolve(ROOT, name), path.resolve(propDir(proposalId), name)];
+  const file = candidates.find((candidate) => {
+    const relative = path.relative(ROOT, candidate);
+    return !relative.startsWith('..') && !path.isAbsolute(relative) && fs.existsSync(candidate) && fs.statSync(candidate).isFile();
+  });
+  if (!file) return false;
+  if (!anchor) return true;
+  const text = fs.readFileSync(file, 'utf8');
+  return text.toLowerCase().includes(anchor.toLowerCase());
+}
+function readState(id) {
+  const st = JSON.parse(fs.readFileSync(path.join(propDir(id), 'state.json'), 'utf8'));
+  if (!st.schemaVersion || st.schemaVersion < 2) {
+    st.migration = {
+      from: st.schemaVersion || 1,
+      to: 2,
+      previousPanels: st.panels,
+      approvalsInvalidated: true,
+    };
+    st.schemaVersion = 2;
+    st.governanceVersion = 0;
+    if (TIERS[st.tier]) st.panels = { ...TIERS[st.tier], congress: [...TIERS[st.tier].congress], shoura: [...TIERS[st.tier].shoura] };
+  }
+  if (TIERS[st.tier])
+    st.panels = {
+      congress: [...TIERS[st.tier].congress],
+      shoura: [...TIERS[st.tier].shoura],
+      developers: TIERS[st.tier].developers,
+    };
+  st.objections ||= [];
+  st.executionRecords ||= [];
+  st.voteRecords ||= [];
+  return st;
+}
 function writeState(id, st) {
   const f = path.join(propDir(id), 'state.json');
   st.updatedAt = isoNow().iso;
@@ -259,8 +309,10 @@ commands.new = ({ pos, flags }) => {
     die('usage: new "<title>" [--tier simple|medium|complex] [--congress a,b] [--shoura a,b] [--developers N]');
   const tier = flags.tier === 'full' ? 'complex' : flags.tier || 'complex';
   if (!TIERS[tier]) die(`unknown tier "${tier}"`);
-  const congress = flags.congress ? listOf(flags.congress) : TIERS[tier].congress;
-  const shoura = flags.shoura ? listOf(flags.shoura) : TIERS[tier].shoura;
+  if (['congress', 'shoura', 'developers'].some((key) => flags[key] !== undefined))
+    die('panel membership is fixed by trusted tier configuration');
+  const congress = TIERS[tier].congress;
+  const shoura = TIERS[tier].shoura;
   for (const a of congress) if (!CONGRESS.includes(a)) die(`unknown congress agent "${a}"`);
   for (const a of shoura) if (!SHOURA.includes(a)) die(`unknown shoura agent "${a}"`);
   const developers = Number(flags.developers || TIERS[tier].developers);
@@ -280,9 +332,11 @@ commands.new = ({ pos, flags }) => {
   const now = isoNow();
   const st = {
     id,
+    schemaVersion: 2,
     taskId: uuidV7(),
     title,
     tier,
+    governanceVersion: GOVERNANCE_VERSION,
     state: 'DRAFT',
     version: 0,
     counters: { congress: 0, shoura: 0, revision: 0, progress: 0, overrides: 0 },
@@ -291,6 +345,8 @@ commands.new = ({ pos, flags }) => {
     reviewCount: 0,
     stateRecordCount: 0,
     voteRecords: [],
+    objections: [],
+    executionRecords: [],
     createdAt: now.iso,
     updatedAt: now.iso,
     timezone: now.tz,
@@ -298,7 +354,7 @@ commands.new = ({ pos, flags }) => {
   fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify(st, null, 2) + '\n');
   fs.writeFileSync(
     path.join(dir, 'history.md'),
-    `# Decision history: ${id}\n\nAppend-only. One line per state transition, override or milestone.\n\n- ${now.iso} | orchestrator | created "${title}" tier=${tier}\n`
+    `# Decision history: ${id}\n\nAppend-only. One line per state transition, override or milestone.\n\n- ${now.iso} | runtime | created "${title}" tier=${tier}\n`
   );
   out({ id, taskId: st.taskId, dir: rel(dir), tier, panels: st.panels });
 };
@@ -308,33 +364,84 @@ commands.state = ({ pos, flags }) => {
   const st = readState(id);
   if (!flags.to) return out(st);
   const to = String(flags.to);
-  const actor = String(flags.actor || 'orchestrator');
+  const actor = 'runtime';
   const reason = flags.reason ? ` | ${flags.reason}` : '';
   if (!ALL_STATES.includes(to)) die(`unknown state ${to}`);
   const from = st.state;
   if (TERMINAL.has(from)) die(`${id} is ${from}; no further transitions`);
+  if (['CONGRESS_VOTING', 'SHOURA_REVIEW', 'SHOURA_VOTING', 'AUTHORITY'].includes(to)) {
+    const proposal = path.join(propDir(id), `proposal-v${st.version}.md`);
+    if (!st.version || !fs.existsSync(proposal)) die(`${to} requires a current proposal version`);
+  }
+  if (to === 'CONGRESS_VOTING' && !st.counters.congress)
+    die('Congress voting requires a recorded discussion round');
+  if (to === 'SHOURA_VOTING' && !st.counters.shoura)
+    die('Shoura voting requires an independent review round');
   let ok = (TRANSITIONS[from] || []).includes(to);
-  if (from === 'DRAFT' && to === 'AUTHORITY' && st.tier === 'simple') ok = true;
   const latestVote = (panel) => [...(st.voteRecords || [])].reverse().find((record) => record.panel === panel);
+  if (from === 'CONGRESS_VOTING' && ['CONGRESS_REJECTED', 'CONGRESS_DELIBERATION', 'SHOURA_REVIEW'].includes(to)) {
+    const vote = latestVote('congress');
+    if (vote?.proposalVersion !== st.version || vote?.round !== st.counters.congress || vote?.governanceVersion !== GOVERNANCE_VERSION)
+      die('Congress vote does not match the current proposal version, round, and governance configuration');
+  }
   if (from === 'CONGRESS_VOTING' && to === 'SHOURA_REVIEW' && latestVote('congress')?.result !== 'PASS')
     die('Congress cannot advance without a complete passing tally');
-  if (from === 'CONGRESS_VOTING' && to === 'CONGRESS_REJECTED' && latestVote('congress')?.result !== 'FAIL')
-    die('Congress rejection requires a complete failing tally');
+  if (
+    from === 'CONGRESS_VOTING' &&
+    to === 'SHOURA_REVIEW' &&
+    (latestVote('congress')?.proposalVersion !== st.version ||
+      latestVote('congress')?.round !== st.counters.congress ||
+      latestVote('congress')?.governanceVersion !== GOVERNANCE_VERSION)
+  )
+    die('Congress vote does not match the current proposal version, round, and governance configuration');
+  if (from === 'CONGRESS_VOTING' && to === 'CONGRESS_REJECTED' && latestVote('congress')?.result !== 'REJECT')
+    die('Congress rejection requires a majority rejecting tally');
+  if (from === 'CONGRESS_VOTING' && to === 'CONGRESS_DELIBERATION' && latestVote('congress')?.result !== 'NO_DECISION')
+    die('Congress may reopen discussion only when its vote has no majority decision');
   if (from === 'SHOURA_VOTING' && to === 'SHOURA_APPROVED' && latestVote('shoura')?.result !== 'PASS')
     die('Shoura cannot approve without a complete passing tally');
+  if (from === 'SHOURA_VOTING' && ['SHOURA_APPROVED', 'SHOURA_RETURNED', 'SHOURA_REJECTED', 'SHOURA_REVIEW'].includes(to)) {
+    const vote = latestVote('shoura');
+    if (vote?.proposalVersion !== st.version || vote?.round !== st.counters.shoura || vote?.governanceVersion !== GOVERNANCE_VERSION)
+      die('Shoura vote does not match the current proposal version, round, and governance configuration');
+  }
+  if (
+    from === 'SHOURA_VOTING' &&
+    to === 'SHOURA_APPROVED' &&
+    (latestVote('shoura')?.proposalVersion !== st.version ||
+      latestVote('shoura')?.round !== st.counters.shoura ||
+      latestVote('shoura')?.governanceVersion !== GOVERNANCE_VERSION)
+  )
+    die('Shoura vote does not match the current proposal version, round, and governance configuration');
+  if (from === 'SHOURA_APPROVED' && to === 'AUTHORITY') {
+    const approval = latestVote('shoura');
+    if (
+      approval?.result !== 'PASS' ||
+      approval.proposalVersion !== st.version ||
+      approval.governanceVersion !== GOVERNANCE_VERSION
+    )
+      die('Authority cannot execute without current Shoura approval');
+  }
   if (
     from === 'SHOURA_VOTING' &&
     to === 'SHOURA_REJECTED' &&
-    !['FAIL', 'BLOCKED'].includes(latestVote('shoura')?.result)
+    latestVote('shoura')?.result !== 'REJECT'
   )
-    die('Shoura revision or rejection requires a complete non-passing tally');
+    die('Shoura rejection requires a majority rejecting tally');
+  if (from === 'SHOURA_VOTING' && to === 'SHOURA_RETURNED' && latestVote('shoura')?.result !== 'RETURN_FOR_REVISION')
+    die('Shoura return requires a majority revision request');
+  if (from === 'SHOURA_VOTING' && to === 'SHOURA_REVIEW' && latestVote('shoura')?.result !== 'NO_DECISION')
+    die('Shoura may reopen review only when its vote has no majority decision');
   if (from === 'QA_VALIDATION' && ['AUTHORITY_REVIEW', 'QA_FAILED'].includes(to)) {
-    const result = st.qaRecords?.at(-1)?.result;
+    const qa = st.qaRecords?.at(-1);
+    const result = qa?.proposalVersion === st.version ? qa.result : 'UNVERIFIED';
     if (result !== (to === 'AUTHORITY_REVIEW' ? 'PASS' : 'FAIL'))
       die(`QA transition requires a recorded ${to === 'QA_FAILED' ? 'FAIL' : 'PASS'} result`);
   }
-  if (from === 'PRESIDENT_ACCEPTANCE' && to === 'COMPLETED' && flags.acceptance !== 'ACCEPT')
-    die('COMPLETED requires --acceptance ACCEPT from the President');
+  if (from === 'PRESIDENT_ACCEPTANCE' && to === 'COMPLETED')
+    confirmConsolePhrase(`PRESIDENT ACCEPTS DELIVERY ${id}`, 'Final delivery acceptance');
+  if (from === 'PRESIDENT_ACCEPTANCE' && to === 'PRESIDENT_REJECTED')
+    confirmConsolePhrase(`PRESIDENT REJECTS DELIVERY ${id}`, 'Final delivery rejection');
   if (to === 'EXECUTION_PAUSED') {
     if (from === 'EXECUTION_PAUSED') die(`${id} is already paused`);
     ok = true;
@@ -367,7 +474,7 @@ commands.snapshot = ({ pos, flags }) => {
   const record = writeStateRecord(id, st, st.state, next);
   st.pendingSnapshot = { state: st.state, file: record.file };
   writeState(id, st);
-  appendHistory(id, 'orchestrator', `stage snapshot written: ${record.file}`);
+  appendHistory(id, 'runtime', `stage snapshot written: ${record.file}`);
   out(record);
 };
 
@@ -392,8 +499,119 @@ commands.round = ({ pos }) => {
     for (const s of subs) fs.mkdirSync(path.join(workdir, s), { recursive: true });
   }
   writeState(id, st);
-  appendHistory(id, 'orchestrator', `${kind} round ${n} opened`);
+  appendHistory(id, 'runtime', `${kind} round ${n} opened`);
   out({ kind, number: st.counters[kind], workdir: workdir ? rel(workdir) : null });
+};
+
+commands.objection = ({ pos, flags }) => {
+  const [id, action, objectionId] = pos;
+  const st = readState(id);
+  st.objections ||= [];
+  if (action === 'open') {
+    const role = String(flags.by || '');
+    const summary = String(flags.text || '');
+    const severity = String(flags.severity || 'major').toLowerCase();
+    const type = String(flags.type || 'other').toLowerCase();
+    const panel = st.state.startsWith('SHOURA') ? 'shoura' : 'congress';
+    if (!['CONGRESS_DELIBERATION', 'SHOURA_REVIEW'].includes(st.state))
+      die('objections can only be opened during discussion or independent review');
+    if (!TIERS[st.tier][panel].includes(role)) die(`role ${role} is not a member of the active ${panel} panel`);
+    if (!['critical', 'major', 'minor'].includes(severity)) die('--severity must be critical, major, or minor');
+    if (!['security', 'data-loss', 'other'].includes(type)) die('--type must be security, data-loss, or other');
+    if (type === 'security' && role !== 'security-reviewer') die('security blockers require the Shoura security reviewer');
+    if (summary.trim().length < 20) die('--text must describe a specific, actionable objection');
+    if (!evidenceExists(flags.ref, id)) die('--ref must point to an existing evidence file or section');
+    const number = st.objections.length + 1;
+    const record = {
+      id: `OB-${pad(number, 4)}`,
+      proposalVersion: st.version,
+      panel,
+      round: st.counters[panel],
+      by: role,
+      severity,
+      type,
+      summary,
+      evidence: String(flags.ref),
+      status: 'OPEN',
+      createdAt: isoNow().iso,
+    };
+    st.objections.push(record);
+    writeState(id, st);
+    appendHistory(id, 'runtime', `objection opened: ${record.id} (${type}/${severity})`);
+    return out(record);
+  }
+  if (action === 'resolve') {
+    const record = st.objections.find((item) => item.id === objectionId && item.proposalVersion === st.version);
+    if (!record) die(`objection ${objectionId} not found for current proposal version`);
+    if (record.status !== 'OPEN') die(`objection ${objectionId} is not open`);
+    if (!['CONGRESS_DELIBERATION', 'REVISION_REQUIRED'].includes(st.state))
+      die('Shoura objections can only be resolved during Congress revision');
+    const resolution = String(flags.resolution || '');
+    if (resolution.trim().length < 20) die('--resolution must explain the change or evidence');
+    if (!evidenceExists(flags.ref, id)) die('--ref must point to an existing resolution artifact or section');
+    record.status = 'RESOLVED';
+    record.resolution = resolution;
+    record.resolutionEvidence = String(flags.ref);
+    record.resolvedAt = isoNow().iso;
+    writeState(id, st);
+    appendHistory(id, 'runtime', `objection resolved: ${record.id}`);
+    return out(record);
+  }
+  die('usage: objection <id> open --by <panel-role> --text <text> --ref <file[#section]> [--severity critical|major|minor] [--type security|data-loss|other] | resolve <objection-id> --resolution <text> --ref <file[#section]>');
+};
+
+commands.task = ({ pos, flags }) => {
+  const [id, action, taskId] = pos;
+  const st = readState(id);
+  if (st.state !== 'AUTHORITY') die('tasks can only change during AUTHORITY');
+  st.tasks ||= [];
+  if (action === 'add') {
+    const nextId = String(flags['task-id'] || '');
+    const owner = String(flags.owner || '');
+    const summary = String(flags.text || '');
+    const files = listOf(flags.files);
+    if (!/^[A-Z0-9][A-Z0-9-]{0,39}$/.test(nextId)) die('--task-id must be a stable uppercase task ID');
+    if (!['authority-manager', 'developer', 'qa-engineer'].includes(owner)) die('--owner must be an Authority role');
+    if (summary.trim().length < 20) die('--text must describe the task and its acceptance criteria');
+    if (!files.length || files.some((file) => path.isAbsolute(file) || file.split(/[\\/]/).includes('..')))
+      die('--files must list one or more project-relative paths');
+    const normalizedFiles = files.map((file) => path.resolve(ROOT, file));
+    for (let index = 0; index < normalizedFiles.length; index++)
+      for (let other = index + 1; other < normalizedFiles.length; other++)
+        if (withinPath(normalizedFiles[index], normalizedFiles[other]) || withinPath(normalizedFiles[other], normalizedFiles[index]))
+          die('task file ownership overlaps within the task');
+    if (st.tasks.some((task) => task.id === nextId)) die(`task ${nextId} already exists`);
+    const owned = st.tasks.flatMap((task) => task.files.map((file) => path.resolve(ROOT, file)));
+    const conflicts = normalizedFiles.filter((file) => owned.some((existing) => withinPath(file, existing) || withinPath(existing, file)));
+    if (conflicts.length) die(`file ownership overlaps: ${conflicts.join(', ')}`);
+    const task = { id: nextId, owner, summary, files, proposalVersion: st.version, status: 'PENDING', retries: 0, executionIds: [] };
+    st.tasks.push(task);
+    writeState(id, st);
+    appendHistory(id, 'runtime', `task created: ${nextId} (${owner})`);
+    return out(task);
+  }
+  const task = st.tasks.find((item) => item.id === taskId);
+  if (!task) die(`task ${taskId} not found`);
+  if (task.proposalVersion !== st.version) die(`task ${taskId} belongs to a stale proposal version`);
+  if (action === 'start' && ['PENDING', 'RETRY'].includes(task.status)) task.status = 'IN_PROGRESS';
+  else if (action === 'retry' && task.status === 'FAILED' && task.retries < 2) {
+    task.retries += 1;
+    task.status = 'RETRY';
+  } else if (action === 'complete') {
+    const executionId = String(flags.execution || '');
+    const execution = st.executionRecords.find((record) => record.id === executionId && record.taskId === taskId);
+    if (!execution || execution.exitCode !== 0) die(`task ${taskId} requires a successful runtime execution record`);
+    task.status = 'COMPLETED';
+    task.completedByExecution = executionId;
+  } else if (action === 'fail') {
+    const reason = String(flags.reason || '');
+    if (reason.trim().length < 10) die('--reason must explain the failure');
+    task.status = 'FAILED';
+    task.failure = reason;
+  } else die('usage: task <ID> add|start|complete|fail|retry <task-id> [options]');
+  writeState(id, st);
+  appendHistory(id, 'runtime', `task ${taskId}: ${task.status}`);
+  out(task);
 };
 
 function header(st, kind, f, fileRel) {
@@ -453,7 +671,15 @@ commands.report = async ({ pos, flags }) => {
   let file;
   if (kind === 'idea') file = path.join(dir, 'idea.md');
   else if (kind === 'proposal') {
+    if (!['DRAFT', 'CONGRESS_DELIBERATION', 'REVISION_REQUIRED'].includes(st.state))
+      die('proposal versions can only be created before voting or during revision');
+    const previousVersion = st.version;
     st.version += 1;
+    st.objections = (st.objections || []).flatMap((objection) =>
+      objection.proposalVersion === previousVersion && objection.status === 'OPEN'
+        ? [objection, { ...objection, proposalVersion: st.version, carriedFromVersion: previousVersion }]
+        : [objection]
+    );
     file = path.join(dir, `proposal-v${st.version}.md`);
   } else if (kind === 'dispatch') {
     const agents = listOf(flags.agents);
@@ -483,7 +709,7 @@ commands.report = async ({ pos, flags }) => {
   else die(`unknown kind "${kind}"`);
   writeNew(file, header(st, kind, flags, rel(file)) + body.replace(/^\s*\n/, ''));
   if (kind === 'proposal') writeState(id, st);
-  appendHistory(id, 'orchestrator', `report written: ${rel(file)}`);
+  appendHistory(id, 'runtime', `report written: ${rel(file)}`);
   out({ file: rel(file), version: st.version });
 };
 
@@ -499,11 +725,12 @@ function questionTokens(value) {
   return new Set(
     value
       .toLowerCase()
-      .replace(/[^a-z0-9\s]/g, ' ')
+      .normalize('NFKC')
+      .replace(/[^\p{L}\p{N}\s]/gu, ' ')
       .split(/\s+/)
       .filter(
         (word) =>
-          word.length > 3 &&
+          [...word].length > 3 &&
           ![
             'what',
             'when',
@@ -524,19 +751,19 @@ function questionTokens(value) {
   );
 }
 function checkQuestions(text, context) {
-  const questions = [...text.matchAll(/^QUESTION\s+[12]:\s*(.+\?)\s*$/gim)].map((match) => match[1].trim());
+  const questions = [...text.matchAll(/^QUESTION\s+[12]:\s*(.+[?؟])\s*$/gim)].map((match) => match[1].trim());
   const numbered = [...text.matchAll(/^QUESTION\s+\d+:/gim)];
   const problems = [];
   if (questions.length !== 2 || numbered.length !== 2) return ['expected exactly QUESTION 1 and QUESTION 2'];
   const tokens = questions.map(questionTokens);
   if (tokens.some((set) => set.size < 5)) problems.push('question is too shallow or generic');
-  if (questions.some((question) => (question.match(/\?/g) || []).length !== 1))
+  if (questions.some((question) => (question.match(/[?؟]/g) || []).length !== 1))
     problems.push('each question must contain one question');
   const interrogatives = questions.map((question) =>
-    [...question.matchAll(/\b(?:what|when|where|which|who|why|how)\b/gi)].length
+    [...question.matchAll(/\b(?:what|when|where|which|who|why|how)\b|(?<![\p{L}\p{N}])(?:\u0645\u0627\u0630\u0627|\u0643\u064a\u0641|\u0644\u0645\u0627\u0630\u0627|\u0647\u0644|\u0645\u062a\u0649|\u0623\u064a\u0646|\u0623\u064a|\u0645\u0646)(?![\p{L}\p{N}])/giu)].length
   );
   if (interrogatives.some((count) => count > 1)) problems.push('question contains multiple interrogatives');
-  const challenge = /\b(?:assumption|alternative|trade.?off|risk|failure|fail|rollback|recover|prove|evidence|measure|impact|boundary|limit|under what|if)\b/i;
+  const challenge = /\b(?:assumption|alternative|trade.?off|risk|failure|fail|rollback|recover|prove|evidence|measure|impact|boundary|limit|under what|if)\b|(?:افتراض|بديل|مخاطر|خطر|فشل|تراجع|استعادة|دليل|قياس|أثر|حدود|إذا|تحت أي)/iu;
   if (questions.some((question) => !challenge.test(question)))
     problems.push('question does not challenge an assumption, risk, trade-off, or failure path');
   const overlap =
@@ -552,7 +779,15 @@ function checkQuestions(text, context) {
     problems.push('question has too few terms tied to task context');
   return problems;
 }
-const SECTIONS = ['DECISION:', 'FINDINGS:', 'RISKS:', 'RECOMMENDATIONS:', 'REQUIRED_ACTIONS:'];
+const REASONING_SECTIONS = [
+  'MAIN_POSITION:',
+  'ASSUMPTIONS:',
+  'STRONGEST_COUNTERARGUMENT:',
+  'DECISION_CHANGING_EVIDENCE:',
+  'SUPPORTING_EVIDENCE:',
+  'RISKS_AND_LIMITATIONS:',
+];
+const SECTIONS = ['DECISION:', ...REASONING_SECTIONS, 'FINDINGS:', 'RISKS:', 'RECOMMENDATIONS:', 'REQUIRED_ACTIONS:'];
 
 commands.tally = ({ pos, flags }) => {
   const id = pos[0];
@@ -560,17 +795,28 @@ commands.tally = ({ pos, flags }) => {
   const panel = flags.panel;
   if (!VOTES[panel]) die('--panel congress|shoura required');
   if (!flags.dir) die('--dir <directory holding <agent>.md files> required');
+  if (flags.expect !== undefined || flags.threshold !== undefined)
+    die('panel membership and approval threshold are fixed by trusted governance configuration');
+  const requiredState = panel === 'congress' ? 'CONGRESS_VOTING' : 'SHOURA_VOTING';
+  if (st.state !== requiredState) die(`${panel} votes are only accepted during ${requiredState}`);
   if (flags.objections === undefined || flags.objections === true)
     die('--objections <comma-separated IDs|none> is required');
-  const expect = flags.expect ? listOf(flags.expect) : st.panels[panel];
+  const expect = TIERS[st.tier][panel];
   if (!expect.length) die(`panel "${panel}" is empty for tier ${st.tier}`);
-  const threshold = flags.threshold ? Number(flags.threshold) : Math.floor(expect.length / 2) + 1;
+  const threshold = TIERS[st.tier][`${panel}Threshold`];
   const dirAbs = path.resolve(ROOT, String(flags.dir));
+  if (!withinPath(dirAbs, propDir(id))) die('--dir must be inside this proposal record');
   const votes = {};
   const missing = [];
   const invalid = [];
-  const blockers = [];
+  const currentObjections = (st.objections || []).filter((item) => item.proposalVersion === st.version);
+  const requiredObjections = currentObjections.map((item) => item.id);
   const objections = /^none$/i.test(String(flags.objections).trim()) ? [] : listOf(flags.objections);
+  if (JSON.stringify([...objections].sort()) !== JSON.stringify([...requiredObjections].sort()))
+    die(`objection list must match recorded objections: ${requiredObjections.length ? requiredObjections.join(',') : 'none'}`);
+  const blockers = panel === 'shoura'
+    ? currentObjections.filter((item) => item.status === 'OPEN' && item.severity === 'critical')
+    : [];
   for (const agent of expect) {
     const f = path.join(dirAbs, `${agent}.md`);
     if (!fs.existsSync(f) || fs.statSync(f).size === 0) {
@@ -587,29 +833,36 @@ commands.tally = ({ pos, flags }) => {
     const evidence = text.match(/^EVIDENCE:\s*(.+(?:\n(?![A-Z_]+:).+)*)/im)?.[1] || '';
     const evidenceRef = text.match(/^EVIDENCE_REF:\s*(.+)$/im)?.[1] || '';
     const addressed = text.match(/^OBJECTIONS_ADDRESSED:\s*(.*)$/im)?.[1] || '';
-    const resolutions = [...text.matchAll(/^OBJECTION_RESOLUTION:\s*([A-Z]+-\d+)\s*[-:]\s*RESOLVED:\s*(.+?)\s*\|\s*EVIDENCE_REF:\s*(\S+)\s*$/gim)];
+    const resolutions = [...text.matchAll(/^OBJECTION_RESOLUTION:\s*([A-Z]+-\d+)\s*[-:]\s*(RESOLVED|UNRESOLVED):\s*(.+?)\s*\|\s*EVIDENCE_REF:\s*(\S+)\s*$/gim)].map((match) => [match[0], match[1], match[3], match[4], match[2]]);
     const voteProblems = [];
+    for (const section of REASONING_SECTIONS) {
+      const value = text.match(new RegExp(`^${section}\\s*(.+)$`, 'im'))?.[1] || '';
+      if (!meaningful(value)) voteProblems.push(`${section.slice(0, -1)} needs substantive reasoning`);
+    }
     if (!meaningful(justification) || !/\b(?:because|since|therefore|so that|based on)\b/i.test(justification))
       voteProblems.push('JUSTIFICATION needs explicit reasoning');
     if (!meaningful(evidence)) voteProblems.push('missing meaningful EVIDENCE');
     if (!meaningful(evidenceRef, 5) || !/[\/.#:]|\b(?:test|command|criterion|finding)\b/i.test(evidenceRef))
       voteProblems.push('EVIDENCE_REF needs a verifiable artifact, test, command, criterion, or finding');
+    if (!evidenceExists(evidenceRef, id)) voteProblems.push('EVIDENCE_REF does not resolve to an existing artifact or section');
     const addressedIds = listOf(addressed.replace(/\bnone\b/i, ''));
     const unaddressed = objections.filter((id) => !addressedIds.includes(id));
     if ((objections.length && unaddressed.length) || (!objections.length && !/^none$/i.test(addressed.trim())))
       voteProblems.push(`unaddressed objections: ${unaddressed.length ? unaddressed.join(', ') : 'declare none'}`);
     for (const id of objections) {
       const resolution = resolutions.find(([, found]) => found === id) || [];
+      const objection = currentObjections.find((item) => item.id === id);
+      const expectedStatus = objection?.status === 'OPEN' ? 'UNRESOLVED' : 'RESOLVED';
+      if (resolution[4] !== expectedStatus) voteProblems.push(`objection ${id} requires a ${expectedStatus} disposition`);
       if (!meaningful(resolution[2]) || !meaningful(resolution[3], 5) || !/[\/.#:]|\b(?:test|command|criterion|finding)\b/i.test(resolution[3] || ''))
         voteProblems.push(`missing resolved disposition with evidence reference for ${id}`);
+      if (!evidenceExists(resolution[3], pos[0])) voteProblems.push(`objection resolution evidence does not resolve for ${id}`);
     }
     if (voteProblems.length) {
       invalid.push({ agent, found: d, problems: voteProblems });
       continue;
     }
     votes[agent] = d;
-    for (const line of text.split('\n'))
-      if (/^\s*BLOCKER\[(security|data-loss)\]:/.test(line)) blockers.push({ agent, line: line.trim() });
   }
   const counts = {};
   for (const v of VOTES[panel]) counts[v] = 0;
@@ -617,10 +870,21 @@ commands.tally = ({ pos, flags }) => {
   let result;
   if (missing.length || invalid.length) result = 'INCOMPLETE';
   else if (panel === 'shoura' && blockers.length) result = 'BLOCKED';
-  else result = counts.APPROVE >= threshold ? 'PASS' : 'FAIL';
+  else if (panel === 'congress')
+    result = counts.APPROVE >= threshold ? 'PASS' : counts.REJECT >= threshold ? 'REJECT' : 'NO_DECISION';
+  else
+    result = counts.APPROVE >= threshold
+      ? 'PASS'
+      : counts.REQUEST_REVISION >= threshold
+        ? 'RETURN_FOR_REVISION'
+        : counts.REJECT >= threshold
+          ? 'REJECT'
+          : 'NO_DECISION';
   const resultRecord = {
     panel,
     round: panel === 'congress' ? st.counters.congress : st.counters.shoura,
+    proposalVersion: st.version,
+    governanceVersion: GOVERNANCE_VERSION,
     size: expect.length,
     threshold,
     counts,
@@ -629,13 +893,91 @@ commands.tally = ({ pos, flags }) => {
     invalid,
     blockers,
     objections,
+    identityVerification: 'UNSUPPORTED',
+    evidenceVerification: 'ARTIFACT_EXISTS_ONLY',
     result,
     recordedAt: isoNow().iso,
   };
   st.voteRecords.push(resultRecord);
   writeState(id, st);
-  appendHistory(id, 'orchestrator', `${panel} vote tally: ${result} (${counts.APPROVE || 0}/${expect.length})`);
+  appendHistory(id, 'runtime', `${panel} vote tally: ${result} (${counts.APPROVE || 0}/${expect.length})`);
   out(resultRecord);
+};
+
+commands.run = ({ pos, flags }) => {
+  const id = pos[0];
+  if (!id || !flags.command || flags.command === true)
+    die('usage: run <id> --command <program> [--args JSON-array]');
+  const st = readState(id);
+  if (!['AUTHORITY', 'QA_VALIDATION'].includes(st.state)) die('execution is only allowed during AUTHORITY or QA_VALIDATION');
+  const approval = [...(st.voteRecords || [])].reverse().find((record) => record.panel === 'shoura');
+  if (
+    approval?.result !== 'PASS' ||
+    approval.proposalVersion !== st.version ||
+    approval.governanceVersion !== GOVERNANCE_VERSION
+  )
+    die('execution requires current Shoura approval for this proposal version');
+  let args = [];
+  if (flags.args !== undefined) {
+    try {
+      args = JSON.parse(String(flags.args));
+    } catch {
+      die('--args must be a JSON array of strings');
+    }
+    if (!Array.isArray(args) || args.some((arg) => typeof arg !== 'string'))
+      die('--args must be a JSON array of strings');
+  }
+  const timeout = Number(flags.timeout === undefined ? 120000 : flags.timeout);
+  if (!Number.isInteger(timeout) || timeout < 1 || timeout > 600000)
+    die('--timeout must be an integer from 1 to 600000 milliseconds');
+  const command = String(flags.command);
+  const taskId = flags.task ? String(flags.task) : null;
+  if (st.state === 'AUTHORITY') {
+    const task = st.tasks?.find((item) => item.id === taskId && item.proposalVersion === st.version);
+    if (!task || task.status !== 'IN_PROGRESS') die('Authority execution requires an active current-version task');
+  }
+  const startedAt = isoNow().iso;
+  const result = spawnSync(command, args, {
+    cwd: ROOT,
+    encoding: 'utf8',
+    shell: false,
+    timeout,
+    maxBuffer: 8 * 1024 * 1024,
+    windowsHide: true,
+  });
+  const recordId = uuidV7();
+  const record = {
+    id: recordId,
+    proposalId: id,
+    proposalVersion: st.version,
+    governanceVersion: GOVERNANCE_VERSION,
+    taskId,
+    command,
+    args,
+    cwd: '.',
+    startedAt,
+    endedAt: isoNow().iso,
+    status: result.error ? 'FAILED_TO_START' : result.status === 0 ? 'EXECUTED' : 'FAILED',
+    exitCode: result.status,
+    signal: result.signal,
+    error: result.error?.message || null,
+    stdout: result.stdout || '',
+    stderr: result.stderr || '',
+  };
+  const digest = createHash('sha256').update(JSON.stringify(record)).digest('hex');
+  const file = path.join(propDir(id), 'execution', `${recordId}.json`);
+  writeNew(file, JSON.stringify({ ...record, digest }, null, 2) + '\n');
+  st.executionRecords ||= [];
+  st.executionRecords.push({ id: recordId, file: rel(file), digest, proposalVersion: st.version, taskId, exitCode: result.status });
+  if (taskId) {
+    const task = st.tasks.find((item) => item.id === taskId);
+    task.executionIds.push(recordId);
+    if (result.status !== 0) task.status = 'FAILED';
+  }
+  writeState(id, st);
+  appendHistory(id, 'runtime', `execution ${recordId}: ${record.status} exit=${result.status}`);
+  out({ id: recordId, file: rel(file), digest, status: record.status, exitCode: result.status, signal: result.signal });
+  if (result.error || result.status !== 0) process.exitCode = 1;
 };
 
 commands.check = ({ pos, flags }) => {
@@ -682,21 +1024,49 @@ commands.check = ({ pos, flags }) => {
       }
     }
     if (flags.qa && !flags.questions) {
+      if (!flags.id) r.problems.push('QA verification requires --id and runtime execution records');
+      const proposalState = flags.id ? readState(String(flags.id)) : null;
       const commandLines = text.split('\n').filter((line) => /^CMD:/i.test(line.trim()));
-      const cmds = [...text.matchAll(/^CMD:\s*(.+?)\s*\|\s*EXIT:\s*(-?\d+)\s*\|\s*LOG:\s*(\S+)\s*$/gm)];
+      const cmds = [...text.matchAll(/^CMD:\s*(.+?)\s*\|\s*EXECUTION:\s*([0-9a-f-]{36})\s*\|\s*LOG:\s*(\S+)\s*$/gim)];
       r.commands = cmds.length;
       if (commandLines.length !== cmds.length) r.problems.push('malformed CMD evidence line');
       if (!cmds.length) r.problems.push('no CMD evidence lines');
       let allZero = cmds.length > 0;
-      for (const [, , exit, log] of cmds) {
-        if (exit !== '0') {
+      const verifiedRuns = new Set();
+      for (const [, command, executionId, log] of cmds) {
+        const stored = proposalState?.executionRecords?.find((record) => record.id === executionId);
+        const executionFile = stored ? path.join(propDir(String(flags.id)), 'execution', `${executionId}.json`) : '';
+        if (!stored || !fs.existsSync(executionFile)) {
           allZero = false;
-          r.problems.push(`command exited ${exit}`);
+          r.problems.push(`execution record missing: ${executionId}`);
+          continue;
         }
-        if (!fs.existsSync(path.resolve(ROOT, log))) {
-          r.ok = false;
-          r.problems.push(`LOG file missing: ${log}`);
+        let execution;
+        try {
+          execution = JSON.parse(fs.readFileSync(executionFile, 'utf8'));
+        } catch {
+          allZero = false;
+          r.problems.push(`execution record is invalid: ${executionId}`);
+          continue;
         }
+        const { digest, ...payload } = execution;
+        const actualDigest = createHash('sha256').update(JSON.stringify(payload)).digest('hex');
+        const expectedCommand = [execution.command, ...execution.args].join(' ');
+        if (
+          digest !== actualDigest ||
+          stored.digest !== actualDigest ||
+          execution.proposalVersion !== proposalState.version ||
+          execution.governanceVersion !== GOVERNANCE_VERSION ||
+          execution.exitCode !== 0 ||
+          execution.status !== 'EXECUTED' ||
+          command.trim() !== expectedCommand ||
+          log !== stored.file
+        ) {
+          allZero = false;
+          r.problems.push(`execution evidence invalid or failed: ${executionId}`);
+          continue;
+        }
+        verifiedRuns.add(executionId);
       }
       const criteria = [...text.matchAll(/^\|\s*([^|]+?)\s*\|\s*(PASS|FAIL|NOT RUN)\s*\|\s*([^|]+?)\s*\|\s*$/gim)];
       r.criteria = criteria.length;
@@ -707,6 +1077,9 @@ commands.check = ({ pos, flags }) => {
           r.problems.push(`acceptance criterion not passed: ${criterion.trim()} (${result.toUpperCase()})`);
         if (!meaningful(evidence, 2) || evidence.trim() === '-')
           r.problems.push(`acceptance criterion lacks evidence: ${criterion.trim()}`);
+        const refs = [...evidence.matchAll(/EXECUTION:([0-9a-f-]{36})/gi)].map((match) => match[1]);
+        if (!refs.length || refs.some((id) => !verifiedRuns.has(id)))
+          r.problems.push(`acceptance criterion lacks verified execution evidence: ${criterion.trim()}`);
       }
       if (r.decision !== 'PASS') r.problems.push(`QA decision is ${r.decision || 'missing'}, not PASS`);
       if (!allZero) r.problems.push('every mandatory command must exit 0');
@@ -721,11 +1094,12 @@ commands.check = ({ pos, flags }) => {
     st.qaRecords ||= [];
     st.qaRecords.push({
       result: !bad && results.every((result) => result.decision === 'PASS') ? 'PASS' : 'FAIL',
+      proposalVersion: st.version,
       files: results.map(({ file, ok }) => ({ file, ok })),
       recordedAt: isoNow().iso,
     });
     writeState(String(flags.id), st);
-    appendHistory(String(flags.id), 'qa-engineer', `QA validation: ${st.qaRecords.at(-1).result}`);
+    appendHistory(String(flags.id), 'runtime', `QA validation: ${st.qaRecords.at(-1).result}`);
   }
   if (bad) process.exitCode = 1;
 };
@@ -738,6 +1112,7 @@ commands.override = ({ flags, pos }) => {
     if (!flags[k] || flags[k] === true) die(`--${k} is required`);
   const to = String(flags.to);
   if (!ALL_STATES.includes(to)) die(`unknown state ${to}`);
+  confirmConsolePhrase(`PRESIDENT OVERRIDE ${id} ${st.state} ${to} ${flags.stage} ${flags.instruction}`, 'Presidential override');
   const now = isoNow();
   const n = (st.counters.overrides || 0) + 1;
   const file = path.join(dir, 'presidential', 'decisions.md');
@@ -756,7 +1131,7 @@ commands.override = ({ flags, pos }) => {
   writeState(id, st);
   appendHistory(
     id,
-    'PRESIDENT',
+    'interactive-console-confirmation',
     `PRESIDENTIAL_OVERRIDE ${n}: ${from} -> PRESIDENTIAL_OVERRIDE -> ${to} (${flags.instruction})`
   );
   out({ override: n, from, to, record: rel(file), stateRecord });
