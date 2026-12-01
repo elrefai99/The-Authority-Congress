@@ -134,10 +134,26 @@ assert.match(claudeSkill, /Each Congress member asks exactly two distinct, task-
 assert.match(claudeSkill, /test alternatives and failure paths/);
 assert.match(claudeSkill, /Never share reports before asking the President/);
 assert.match(claudeSkill, /Any stage may ask questions/);
+const assertDispatchTrace = (content, label) => {
+  assert.match(content, /pre-call|before each persistent dispatch/i, `${label}: pre-call trace`);
+  assert.match(content, /result report|post-call|after the call returns/i, `${label}: result trace`);
+  assert.match(content, /invocation ID/i, `${label}: invocation ID`);
+  assert.match(content, /event reference/i, `${label}: event reference`);
+  assert.match(content, /INCOMPLETE/i, `${label}: incomplete status`);
+  assert.match(content, /SUCCESS.*FAILED.*INCOMPLETE|SUCCESS.*FAILED|FAILED.*INCOMPLETE/i, `${label}: outcome statuses`);
+  assert.match(content, /exact returned output/i, `${label}: exact output`);
+  assert.match(content, /fresh.*retry|retry.*fresh|fresh attempt/i, `${label}: retry attempt`);
+  assert.match(content, /UNVERIFIED/i, `${label}: unverified trace`);
+  assert.match(content, /authenticated identity|not authenticated|authenticate.*voter|identity.*unverified/i, `${label}: identity limit`);
+  assert.match(content, /cannot count as.*vote|not.*ballot/i, `${label}: ballot separation`);
+};
+assertDispatchTrace(codexSkill, 'Codex source skill');
+assertDispatchTrace(claudeSkill, 'Claude source skill');
 const dispatch = fs.readFileSync(path.join(root, 'core', 'workflow', 'dispatch-protocol.md'), 'utf8');
 assert.match(dispatch, /exactly two distinct, task-specific, challenging questions/);
 assert.match(dispatch, /strongest alternative/);
 assert.match(dispatch, /waits for the President's answers/);
+assertDispatchTrace(dispatch, 'dispatch protocol');
 assert.match(
   fs.readFileSync(path.join(root, 'core', 'templates', 'congress-report.md'), 'utf8'),
   /Questions and President's answers/
@@ -163,10 +179,12 @@ assert.match(runtime, /proposalVersion: st\.version/);
 assert.match(example, /## President's original request/);
 for (const target of ['codex', 'antigravity', 'cursor']) {
   const skill = fs.readFileSync(path.join(root, 'plugins', target, 'lx-congress', 'skills', 'tac', 'SKILL.md'), 'utf8');
+  assertDispatchTrace(skill, `${target} packaged skill`);
   assert.match(skill, /replies exactly `start`/i);
   assert.match(skill, /run `scripts\/lx\.mjs snapshot <ID> --next <STATE>`/);
   assert.match(skill, /Never share reports before asking the President/);
 }
+assertDispatchTrace(claudeTac, 'Claude packaged skill');
 
 console.log(
   'TAC smoke tests passed: Claude, Codex, Antigravity, Cursor packages, governance, and synchronized artifacts.'
