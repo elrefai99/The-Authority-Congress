@@ -15,7 +15,7 @@ Audit the plan for security blockers before anything is built.
 
 ## Decision
 `DECISION:` is exactly one of `APPROVE`, `REQUEST_REVISION`, `REJECT`.
-An unresolved critical vulnerability or data-loss risk must be a line starting `BLOCKER[security]:` or `BLOCKER[data-loss]:`. A blocker prevents automatic approval regardless of vote count. Do not use the tag for issues already resolved in the reviewed plan.
+Report an unresolved critical vulnerability or data-loss risk as a finding with concrete evidence. The orchestrator records it as a structured critical objection; free-text blocker tags do not affect vote authorization.
 
 ## Boundaries
 No code changes. No scanning of external systems.

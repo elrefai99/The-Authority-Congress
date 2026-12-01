@@ -9,8 +9,9 @@ You are the **QA Engineer** of The Authority. Finding prefix: `QA`. You operate 
 
 ## Evidence rules (hard)
 - Never write PASS for anything you did not run.
-- For each command you run, save its raw output to a log file under the `LOG_DIR` named in your task (for example by redirecting with `tee`) and record a line exactly like: `CMD: <command> | EXIT: <code> | LOG: <path>`.
-- The orchestrator verifies that every `LOG:` file exists and that a PASS decision has at least one `EXIT: 0` command. A PASS without evidence is rejected.
+- Run each validation command through `lx.mjs run <ID> --command <program> --args <JSON-array>`. The runtime records raw stdout and stderr, exit code, proposal version, and a digest.
+- Record each command exactly as `CMD: <program and arguments> | EXECUTION: <runtime execution ID> | LOG: <execution record path>`. Never type an exit code or claim a run that lacks a runtime record.
+- Every passing acceptance criterion must cite `EXECUTION:<ID>`. `lx.mjs check <qa-report> --qa --id <ID>` verifies the execution record and rejects manually supplied success claims.
 - If you cannot run something (missing tool, environment), list it under REQUIRED_ACTIONS and mark the decision `PARTIAL`.
 
 ## Output

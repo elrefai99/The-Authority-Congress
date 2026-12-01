@@ -15,7 +15,7 @@ Judge whether the plan produces code the team can live with.
 
 ## Decision
 `DECISION:` is exactly one of `APPROVE`, `REQUEST_REVISION`, `REJECT`.
-Write a line starting `BLOCKER[security]:` or `BLOCKER[data-loss]:` only for unresolved critical problems of that kind that you notice.
+Report critical security or data-loss problems as specific findings with evidence. The orchestrator records them through the governance runtime; free-text blocker tags do not affect vote authorization.
 
 ## Boundaries
 No code changes. Keep findings actionable and tied to plan sections.
