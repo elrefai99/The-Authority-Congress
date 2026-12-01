@@ -11,8 +11,8 @@ DRAFT -> CONGRESS_DELIBERATION -> CONGRESS_VOTING
 CONGRESS_VOTING -> CONGRESS_REJECTED            (fewer than threshold approvals; returns to the President)
 CONGRESS_VOTING -> SHOURA_REVIEW                (threshold met)
 CONGRESS_REJECTED -> CONGRESS_DELIBERATION      (President orders a revision round)
-SHOURA_REVIEW -> SHOURA_VOTING -> SHOURA_APPROVED | SHOURA_REJECTED
-SHOURA_REJECTED -> REVISION_REQUIRED -> CONGRESS_DELIBERATION   (mandatory loop, new plan version)
+SHOURA_REVIEW -> SHOURA_VOTING -> SHOURA_APPROVED | SHOURA_RETURNED | SHOURA_REJECTED
+SHOURA_RETURNED -> REVISION_REQUIRED -> CONGRESS_DELIBERATION   (mandatory loop, new plan version)
 SHOURA_APPROVED -> AUTHORITY -> QA_VALIDATION
 QA_VALIDATION -> AUTHORITY_REVIEW | QA_FAILED
 QA_FAILED -> AUTHORITY                          (defects assigned, fixed, re-tested)
@@ -22,10 +22,10 @@ PRESIDENT_REJECTED -> EXECUTION_CANCELLED
 Any non-terminal -> EXECUTION_PAUSED (resumes only to the state it left) | EXECUTION_CANCELLED
 ```
 
-Simple tier only: `DRAFT -> AUTHORITY` is allowed (lightweight workflow confirmed by the President at classification; this is not an override).
+Every tier uses Congress, Shoura, and The Authority. Simple tier uses one fixed member in each council. No tier may move directly from `DRAFT` to execution.
 
-Everything else (skipping Congress or Shoura, authorizing the Authority directly, restarting a stage, approving a rejected proposal, rejecting an approved one) is a `PRESIDENTIAL_OVERRIDE`: use `lx.mjs override`, which records it in `presidential/decisions.md` and logs the path through `PRESIDENTIAL_OVERRIDE` to the target state.
+`lx.mjs override` requires an interactive console confirmation. The runtime does not accept caller-supplied names or environment variables as proof of Presidential identity. Local host access remains outside TAC's trust boundary.
 
-`COMPLETED` is reached only after the President answers ACCEPT.
+`COMPLETED` requires the President to type `PRESIDENT ACCEPTS DELIVERY <ID>` in the interactive console. A caller-supplied name or `--acceptance` flag is not proof of consent.
 
-Runtime transitions enforce decision integrity: Congress and Shoura can advance only from a complete passing tally; rejection or revision requires a complete non-passing tally. `QA_VALIDATION` can advance only from a recorded QA result matching the target state. Record persistent QA results with `lx.mjs check <qa-report> --qa --id <ID>`. `COMPLETED` requires `--acceptance ACCEPT` after the President accepts delivery. Presidential override remains the explicit bypass and is recorded separately.
+Runtime transitions require a current proposal version, the expected council round, and a complete tally bound to the bundled governance version. `QA_VALIDATION` can advance only from a recorded QA result for the current proposal. Run commands through `lx.mjs run <ID> --command <program> [--args JSON-array]`; it captures stdout, stderr, exit code, command metadata, and a SHA-256 digest. `lx.mjs check <qa-report> --qa --id <ID>` accepts only matching execution records. This detects fabricated reports and accidental edits, but local JavaScript cannot defend against an attacker who can rewrite the project and runtime state.

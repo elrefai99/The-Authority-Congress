@@ -18,7 +18,7 @@ Before each new governance stage, finish and display the completed stage report 
 
 - Congress pass to Shoura: Congress snapshot and approved proposal.
 - Shoura approval to The Authority: Shoura snapshot and approved plan.
-- Shoura rejection or revision to Congress: Shoura snapshot and revised plan.
+- Shoura return for revision to Congress: Shoura snapshot and objection records. An outright Shoura rejection stops the workflow unless the President explicitly overrides it.
 
 For read-only work, pass the exact Markdown report in chat. Do not create project files.
 Before the first dispatch, save the President's initial request verbatim with `lx.mjs report <ID> --kind idea --body-file <file|->`. Before each persistent dispatch, write a `dispatch` report with `lx.mjs report <ID> --kind dispatch --stage <stage> --round <round> --agents <role> --refs <input-paths> --body-file <file|->`. Its body must preserve the exact task message, bundled role prompt, and full contents of every input sent. This creates a per-agent dispatch record included in the next state snapshot. Read-only standalone dispatch remains in chat.
@@ -42,8 +42,8 @@ The orchestrator presents the ten questions in chat and waits for the President'
 ## Shoura
 | Step | Agents (parallel) | MODE | INPUTS | OUTPUT_FILE |
 |---|---|---|---|---|
-| Review | panel | REVIEW | plan path only | `RP/shoura/review-<RR>/<agent>.md` |
-| After revision | affected reviewers + security-reviewer | RE-REVIEW | new plan path, prior review file path, the reviewer's objection IDs, revision report path | same pattern |
+| Review | panel | REVIEW | original idea, current proposal, Congress stage snapshot, discussion and challenge records, amendments, evidence, objections, vote files, and tally | `RP/shoura/review-<RR>/<agent>.md` |
+| After revision | affected reviewers + security-reviewer | RE-REVIEW | all Review inputs for the new version, prior review, objection records and resolutions, revision report | same pattern |
 
 ## Authority
 | Step | Agent | MODE | INPUTS | OUTPUT_FILE |
@@ -51,17 +51,19 @@ The orchestrator presents the ten questions in chat and waits for the President'
 | Plan | authority-manager | PLAN | approved plan path, repo | `RP/authority/execution-plan-draft.md` and `RP/authority/ownership.json` |
 | Develop | exactly 4 separate developer instances in full workflow (parallel when ownership is disjoint) | n/a | one distinct task each, `RP/authority/ownership.json` row, plan path, execution plan path | `RP/authority/tasks/<TASK-ID>.md` |
 | Integrate | authority-manager | INTEGRATION_REVIEW | developer report paths | `RP/authority/integration-<NN>.md` |
-| QA | qa-engineer | n/a | plan path, acceptance criteria, developer report paths, `LOG_DIR=RP/authority/qa/logs-<NN>` | `RP/authority/qa/qa-<NN>.md` |
+| QA | qa-engineer | n/a | approved plan version, acceptance criteria, implementation diff, developer report paths; run checks through `lx.mjs run <ID> --command <program> --args <JSON-array>` | `RP/authority/qa/qa-<NN>.md` |
 | Fix | developer (per defect owner) | n/a | defect lines, task ownership | `RP/authority/tasks/<TASK-ID>-fix-<NN>.md` |
 | Final review | authority-manager | FINAL_REVIEW | final diff scope, QA file | `RP/authority/final-review.md` |
 | Delivery | authority-manager | DELIVERY_REPORT | progress, QA, review paths, template path | `RP/authority/delivery-draft.md` |
+
+The Authority Manager registers each plan task with `lx.mjs task <ID> add`, including its unique file ownership. Developers start tasks before execution. Use `lx.mjs run <ID> --task <TASK-ID>` for recorded commands; mark a task complete only with a successful execution record. Failed tasks support two retries, then require Presidential review.
 
 Draft files written by agents are inputs. The stamped, numbered reports (`lx.mjs report`) are what the orchestrator writes from them so timestamps and numbering are real.
 
 ## After each fan-out
 1. Wait for every dispatched agent to report back; do nothing dependent meanwhile.
-2. `lx.mjs check --dir <dir> --expect <agents> --decision <values>` (for persistent QA use `lx.mjs check <qa-report> --qa --id <ID>`). QA PASS requires recorded acceptance criteria all marked PASS with evidence, at least one command, and every recorded command to exit 0 with existing log evidence. Any failed, missing, or invalid mandatory check keeps the result FAIL; a passing command cannot mask another failure. A missing or invalid file means that agent did not complete: record it, retry once, then escalate to the President.
-3. Before voting, list every major objection ID. Each vote file must contain explicit reasoning in `JUSTIFICATION:`, supporting facts in `EVIDENCE:`, a verifiable `EVIDENCE_REF:`, and `OBJECTIONS_ADDRESSED:` listing all IDs or `none`. Resolve every listed objection with `OBJECTION_RESOLUTION: <ID> - RESOLVED: <change or reason> | EVIDENCE_REF: <reference>`. Run `lx.mjs tally <ID> --panel <panel> --dir <dir> --objections <IDs|none>`. Tally rejects missing reasoning, evidence references, or resolved dispositions. Text validation cannot guarantee evidence quality.
+2. `lx.mjs check --dir <dir> --expect <agents> --decision <values>` (for persistent QA use `lx.mjs check <qa-report> --qa --id <ID>`). QA PASS requires every criterion to cite a verified execution ID. Every command must match a runtime execution record with exit code 0 and a valid digest. A failed, missing, or invalid run keeps the result FAIL. A missing or invalid agent report means the agent did not complete: record it, retry once, then escalate to the President.
+3. Read the structured objection records from runtime state. Each vote must include structured reasoning, an existing `EVIDENCE_REF:`, and `OBJECTIONS_ADDRESSED:` listing every recorded ID or `none`. Each objection disposition must match its runtime status: `RESOLVED` for resolved records and `UNRESOLVED` for open records. Run `lx.mjs tally <ID> --panel <panel> --dir <dir> --objections <IDs|none>`. The runtime rejects incomplete reasoning, fabricated references, missing or extra objection IDs, and incorrect dispositions.
 4. Write the stamped report, then transition the state.
 
 In the full workflow, The Authority always has six instances: one Manager, four separately spawned Developers, and one independent QA Engineer.

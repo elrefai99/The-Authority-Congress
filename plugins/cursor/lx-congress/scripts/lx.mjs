@@ -312,7 +312,7 @@ commands.now = () => out(isoNow().iso);
 commands.new = ({ pos, flags }) => {
   const title = pos.join(' ').trim();
   if (!title)
-    die('usage: new "<title>" [--tier simple|medium|complex] [--congress a,b] [--shoura a,b] [--developers N]');
+    die('usage: new "<title>" [--tier simple|medium|complex]');
   const tier = flags.tier === 'full' ? 'complex' : flags.tier || 'complex';
   if (!TIERS[tier]) die(`unknown tier "${tier}"`);
   if (['congress', 'shoura', 'developers'].some((key) => flags[key] !== undefined))
@@ -889,6 +889,7 @@ commands.tally = ({ pos, flags }) => {
     recordedAt: isoNow().iso,
   };
   st.voteRecords.push(resultRecord);
+  st.governanceVersion = GOVERNANCE_VERSION;
   writeState(id, st);
   appendHistory(id, 'runtime', `${panel} vote tally: ${result} (${counts.APPROVE || 0}/${expect.length})`);
   out(resultRecord);

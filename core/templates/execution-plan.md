@@ -12,6 +12,8 @@ Contract, single owner, consumers.
 | Task | Developer | Owned files | Depends on | Acceptance criteria | Tests to write or update |
 |---|---|---|---|---|---|
 
+Register tasks with `lx.mjs task <ID> add`; file ownership cannot overlap. A task completes only after a successful linked runtime execution record. Failed tasks allow two retries.
+
 ## Execution order and parallel groups
 
 ## Risks and rollback

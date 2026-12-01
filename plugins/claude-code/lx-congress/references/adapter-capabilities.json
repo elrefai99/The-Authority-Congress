@@ -5,14 +5,18 @@
     "UNVERIFIED",
     "UNSUPPORTED"
   ],
-  "trustBoundary": "TAC prompts and local JavaScript cannot authenticate host agents or constrain a process with unrestricted access to its operating system account.",
+  "trustBoundary": "SUPPORTED means the plugin contains that workflow or host setting. It does not prove the host enforces it. TAC prompts and local JavaScript cannot authenticate host agents or constrain a process with unrestricted access to its operating system account.",
   "adapters": {
     "claude-code": {
+      "nativeAgentDispatch": "SUPPORTED",
       "discussion": "SUPPORTED",
       "proposalWorkflow": "SUPPORTED",
       "independentReview": "SUPPORTED",
       "execution": "SUPPORTED",
       "qa": "SUPPORTED",
+      "perAgentToolAllowlist": "SUPPORTED",
+      "preToolWriteGuard": "SUPPORTED",
+      "declaredExecutionSandbox": "UNVERIFIED",
       "agentIdentity": "UNSUPPORTED",
       "governanceAuthorization": "UNVERIFIED",
       "filesystemIsolation": "UNVERIFIED",
@@ -20,11 +24,15 @@
       "verificationStatus": "UNVERIFIED"
     },
     "codex": {
+      "nativeAgentDispatch": "SUPPORTED",
       "discussion": "SUPPORTED",
       "proposalWorkflow": "SUPPORTED",
       "independentReview": "SUPPORTED",
       "execution": "SUPPORTED",
       "qa": "SUPPORTED",
+      "perAgentToolAllowlist": "UNSUPPORTED",
+      "preToolWriteGuard": "UNSUPPORTED",
+      "declaredExecutionSandbox": "UNVERIFIED",
       "agentIdentity": "UNSUPPORTED",
       "governanceAuthorization": "UNVERIFIED",
       "filesystemIsolation": "UNVERIFIED",
@@ -32,11 +40,15 @@
       "verificationStatus": "UNVERIFIED"
     },
     "antigravity": {
+      "nativeAgentDispatch": "SUPPORTED",
       "discussion": "SUPPORTED",
       "proposalWorkflow": "SUPPORTED",
       "independentReview": "SUPPORTED",
       "execution": "SUPPORTED",
       "qa": "SUPPORTED",
+      "perAgentToolAllowlist": "UNSUPPORTED",
+      "preToolWriteGuard": "UNSUPPORTED",
+      "declaredExecutionSandbox": "SUPPORTED",
       "agentIdentity": "UNSUPPORTED",
       "governanceAuthorization": "UNVERIFIED",
       "filesystemIsolation": "UNVERIFIED",
@@ -44,11 +56,15 @@
       "verificationStatus": "UNVERIFIED"
     },
     "cursor": {
+      "nativeAgentDispatch": "SUPPORTED",
       "discussion": "SUPPORTED",
       "proposalWorkflow": "SUPPORTED",
       "independentReview": "SUPPORTED",
       "execution": "SUPPORTED",
       "qa": "SUPPORTED",
+      "perAgentToolAllowlist": "UNSUPPORTED",
+      "preToolWriteGuard": "UNSUPPORTED",
+      "declaredExecutionSandbox": "UNSUPPORTED",
       "agentIdentity": "UNSUPPORTED",
       "governanceAuthorization": "UNVERIFIED",
       "filesystemIsolation": "UNVERIFIED",

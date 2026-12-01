@@ -247,6 +247,8 @@ function writeStateRecord(id, st, ended, next) {
   const plan = docs.filter((doc) => /(^|\/)proposal-v\d+\.md$/.test(doc.name));
   const agentDocs = docs.filter((doc) => /\/(congress|shoura|revisions|authority|dispatches)\//.test(`/${doc.name}`));
   const voteRecord = JSON.stringify(st.voteRecords || [], null, 2);
+  const taskRecord = JSON.stringify(st.tasks || [], null, 2);
+  const executionRecord = JSON.stringify(st.executionRecords || [], null, 2);
   const section = (title, items) =>
     `## ${title}\n\n${items.length ? items.map((item) => `### ${item.name}\n\n${item.text.trim()}`).join('\n\n') : 'No records yet.'}\n`;
   const rolePrompts = new Map();
@@ -281,6 +283,10 @@ function writeStateRecord(id, st, ended, next) {
     '',
     `\`\`\`json\n${voteRecord}\n\`\`\``,
     '',
+    '## Tasks and execution evidence',
+    '',
+    `\`\`\`json\n${JSON.stringify({ tasks: JSON.parse(taskRecord), executions: JSON.parse(executionRecord) }, null, 2)}\n\`\`\``,
+    '',
   ].join('\n');
   writeNew(file, body);
   return { file: rel(file), content: body, status };
@@ -312,7 +318,7 @@ commands.now = () => out(isoNow().iso);
 commands.new = ({ pos, flags }) => {
   const title = pos.join(' ').trim();
   if (!title)
-    die('usage: new "<title>" [--tier simple|medium|complex] [--congress a,b] [--shoura a,b] [--developers N]');
+    die('usage: new "<title>" [--tier simple|medium|complex]');
   const tier = flags.tier === 'full' ? 'complex' : flags.tier || 'complex';
   if (!TIERS[tier]) die(`unknown tier "${tier}"`);
   if (['congress', 'shoura', 'developers'].some((key) => flags[key] !== undefined))
@@ -411,6 +417,11 @@ commands.state = ({ pos, flags }) => {
       approval.governanceVersion !== GOVERNANCE_VERSION
     )
       die('Authority cannot execute without current Shoura approval');
+  }
+  if (from === 'AUTHORITY' && to === 'QA_VALIDATION') {
+    const tasks = st.tasks || [];
+    if (!tasks.length || tasks.some((task) => task.proposalVersion !== st.version || task.status !== 'COMPLETED'))
+      die('QA requires every current-version Authority task to be completed with execution evidence');
   }
   if (
     from === 'SHOURA_VOTING' &&
@@ -889,6 +900,7 @@ commands.tally = ({ pos, flags }) => {
     recordedAt: isoNow().iso,
   };
   st.voteRecords.push(resultRecord);
+  st.governanceVersion = GOVERNANCE_VERSION;
   writeState(id, st);
   appendHistory(id, 'runtime', `${panel} vote tally: ${result} (${counts.APPROVE || 0}/${expect.length})`);
   out(resultRecord);

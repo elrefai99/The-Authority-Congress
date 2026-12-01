@@ -7,7 +7,7 @@ Plan: {{PLAN_PATH}} (version {{VERSION}}). Developer reports: {{DEV_REPORTS}}.
 |---|---|---|
 
 ## Commands executed
-Copied verbatim from QA output as `CMD: ... | EXIT: ... | LOG: ...`. Every mandatory command must have exit code `0` and an existing log. Any nonzero or missing mandatory check makes the overall decision `FAIL`; successful commands cannot mask failures.
+Record each command as `CMD: <program and arguments> | EXECUTION: <runtime execution ID> | LOG: <execution record path>`. Run it through `lx.mjs run <ID> --command <program> --args <JSON-array>`. Never type an exit code. The runtime verifies captured output, exit code, proposal version, and record digest. Every acceptance criterion must cite its `EXECUTION:<ID>`.
 
 ## Defects
 | ID | Severity | Description | Reproduction | Assigned to |

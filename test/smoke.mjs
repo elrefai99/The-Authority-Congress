@@ -15,8 +15,8 @@ const skills = ['lx-congress', 'tac', 'tac-congress', 'tac-shoura', 'tac-authori
 const targets = ['claude-code', 'codex', 'antigravity', 'cursor'];
 assert.deepEqual(Object.keys(capabilities.adapters).sort(), [...targets].sort());
 for (const adapter of Object.values(capabilities.adapters)) {
-  for (const key of ['agentIdentity', 'governanceAuthorization', 'filesystemIsolation', 'executionIsolation', 'verificationStatus'])
-    assert.ok(capabilities.verificationStatuses.includes(adapter[key]), `Invalid capability status: ${key}`);
+  for (const key of ['perAgentToolAllowlist', 'preToolWriteGuard', 'declaredExecutionSandbox', 'agentIdentity', 'governanceAuthorization', 'filesystemIsolation', 'executionIsolation', 'verificationStatus'])
+    assert.ok([...capabilities.verificationStatuses, 'SUPPORTED'].includes(adapter[key]), `Invalid capability status: ${key}`);
 }
 
 const skillsByTarget = {

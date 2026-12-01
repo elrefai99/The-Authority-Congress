@@ -10,6 +10,8 @@ Initial deliberation / Revision after Shoura review {{N}}.
 ## Agent discussion
 Record cross-review, disagreements, and resolutions before the vote.
 
+Each agent report must state its main position, assumptions, strongest counterargument, decision-changing evidence, supporting evidence, risks, and limitations.
+
 ## Evidence, assumptions, and alternatives
 Separate verified facts, assumptions, unknowns, strongest alternative, failure paths, reversibility, and decision-changing evidence.
 

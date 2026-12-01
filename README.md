@@ -105,6 +105,8 @@ Read-only work stays entirely in the conversation, including review findings and
 
 TAC uses Node.js 18 or newer and does not require a platform-specific shell. CI builds and runs smoke checks on Windows, Ubuntu, and macOS with Node.js 18, 20, and 22. Multi-agent workflows use native subagents provided by each coding agent.
 
+The adapter matrix separates configured features from host guarantees. No adapter currently verifies agent identity, governance authorization, filesystem isolation, or execution isolation.
+
 ## Documentation
 
 - [Role roster](core/shared/agent-roster.md)

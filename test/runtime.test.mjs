@@ -216,6 +216,11 @@ test('vote tally binds trusted members, thresholds, evidence, objections, versio
 test('runtime execution records real QA output and rejects failed checks', () => {
   const id = createProposal('simple');
   authorizeAuthority(id);
+  assertRun(run('task', id, 'add', '--task-id', 'T-SETUP', '--owner', 'developer', '--text', 'Prepare the approved implementation and verify its acceptance criteria.', '--files', 'src/setup.mjs'), 0);
+  assertRun(run('task', id, 'start', 'T-SETUP'), 0);
+  const taskResult = run('run', id, '--command', process.execPath, '--args', JSON.stringify(['-e', 'process.stdout.write("task ready")']), '--task', 'T-SETUP');
+  assertRun(taskResult, 0, 'Authority setup command failed');
+  assertRun(run('task', id, 'complete', 'T-SETUP', '--execution', JSON.parse(taskResult.stdout).id), 0);
   transition(id, 'QA_VALIDATION');
   const passing = runQaTest(id);
   assertRun(passing, 0, 'actual Node test command failed');
@@ -301,6 +306,29 @@ test('workflow distinguishes Shoura revision from rejection and invalidates appr
   const status = JSON.parse(run('status', id).stdout);
   assert.equal(status.state.state, 'CONGRESS_VOTING');
   assertRun(run('state', id, '--to', 'SHOURA_APPROVED'), 1, 'illegal transition unexpectedly passed');
+});
+
+test('Congress rejection and tied votes cannot advance to Shoura', () => {
+  const rejectedId = createProposal();
+  startCongress(rejectedId);
+  const congress = JSON.parse(run('status', rejectedId).stdout).state.panels.congress;
+  const rejectedDir = writeVotes(rejectedId, 'rejected-votes', congress, 'REJECT');
+  transition(rejectedId, 'CONGRESS_VOTING');
+  const rejected = run('tally', rejectedId, '--panel', 'congress', '--dir', rejectedDir, '--objections', 'none');
+  assert.equal(JSON.parse(rejected.stdout).result, 'REJECT');
+  transition(rejectedId, 'CONGRESS_REJECTED');
+  assertRun(run('state', rejectedId, '--to', 'SHOURA_REVIEW'), 1, 'Congress rejection reached Shoura');
+
+  const tiedId = createProposal('medium');
+  startCongress(tiedId);
+  const members = JSON.parse(run('status', tiedId).stdout).state.panels.congress;
+  const tiedDir = path.join('.lx-congress', 'records', 'proposals', tiedId, 'tied-votes');
+  members.forEach((member, index) => write(path.join(tiedDir, `${member}.md`), voteFile(index < 2 ? 'APPROVE' : 'REJECT')));
+  transition(tiedId, 'CONGRESS_VOTING');
+  const tied = run('tally', tiedId, '--panel', 'congress', '--dir', tiedDir, '--objections', 'none');
+  assert.equal(JSON.parse(tied.stdout).result, 'NO_DECISION');
+  transition(tiedId, 'CONGRESS_DELIBERATION');
+  assertRun(run('round', tiedId, 'congress'), 0, 'Congress could not reopen a tie');
 });
 
 test('Shoura rejection cannot reach the Executive Authority', () => {
