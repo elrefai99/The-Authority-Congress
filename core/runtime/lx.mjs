@@ -164,10 +164,19 @@ function retrieveEvidence(reference, proposalId) {
   const [name, anchor] = String(reference || '').split('#', 2);
   if (!name || path.isAbsolute(name)) return { status: 'MISSING_SOURCE' };
   const candidates = [path.resolve(ROOT, name), path.resolve(propDir(proposalId), name)];
-  const candidate = candidates.find((candidate) => {
-    const relative = path.relative(ROOT, candidate);
-    return !relative.startsWith('..') && !path.isAbsolute(relative) && fs.existsSync(candidate) && fs.statSync(candidate).isFile();
-  });
+  let candidate;
+  for (const item of candidates) {
+    const relative = path.relative(ROOT, item);
+    if (relative.startsWith('..') || path.isAbsolute(relative)) continue;
+    try {
+      if (fs.statSync(item).isFile()) {
+        candidate = item;
+        break;
+      }
+    } catch {
+      if (fs.existsSync(item)) return { status: 'INACCESSIBLE_SOURCE' };
+    }
+  }
   if (!candidate) return { status: 'MISSING_SOURCE' };
   let file;
   let text;

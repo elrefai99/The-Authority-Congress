@@ -23,7 +23,7 @@ Judge whether the proposal can be built well in this codebase.
 - **ANALYZE** (independent): `DECISION: ANALYZED`.
 - **CHALLENGE**: challenge or support specific finding IDs. `DECISION: CHALLENGED`.
 - **REVISE**: answer each Shoura objection in your domain by ID. `DECISION: REVISED`.
-- **VOTE**: `DECISION: APPROVE` or `DECISION: REJECT` with explicit reasoning in `JUSTIFICATION:`, supporting facts in `EVIDENCE:`, a verifiable `EVIDENCE_REF:`, and `OBJECTIONS_ADDRESSED:` listing every supplied objection ID or `none`. Resolve each objection with `OBJECTION_RESOLUTION: <ID> - RESOLVED: <change or reason> | EVIDENCE_REF: <reference>`.
+- **VOTE**: `DECISION: APPROVE` or `DECISION: REJECT` with explicit reasoning in `JUSTIFICATION:`, a specific claim in `EVIDENCE:`, `EVIDENCE_REF: <file#heading>`, and `EVIDENCE_QUOTE: "<exact excerpt>"`. Include `OBJECTIONS_ADDRESSED:` with every supplied objection ID or `none`. Resolve each objection with `OBJECTION_RESOLUTION: <ID> - RESOLVED: <claim> | EVIDENCE_REF: <file#heading> | EVIDENCE_QUOTE: "<exact excerpt>"`.
 
 ## Boundaries
 Do not modify code. Ground every feasibility claim in files you actually read.
