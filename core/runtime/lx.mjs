@@ -197,6 +197,19 @@ function readState(id) {
   st.voteRecords ||= [];
   return st;
 }
+function validExecutionRecord(id, stored) {
+  if (!stored?.id || !stored.digest || !withinPath(path.resolve(ROOT, stored.file || ''), propDir(id))) return false;
+  const file = path.join(propDir(id), 'execution', `${stored.id}.json`);
+  if (stored.file !== rel(file) || !fs.existsSync(file)) return false;
+  try {
+    const execution = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const { digest, ...payload } = execution;
+    const actualDigest = createHash('sha256').update(JSON.stringify(payload)).digest('hex');
+    return digest === stored.digest && actualDigest === stored.digest && execution.proposalId === id && execution.proposalVersion === stored.proposalVersion && execution.governanceVersion === GOVERNANCE_VERSION && execution.status === 'EXECUTED' && execution.exitCode === 0;
+  } catch {
+    return false;
+  }
+}
 function writeState(id, st) {
   const f = path.join(propDir(id), 'state.json');
   st.updatedAt = isoNow().iso;
@@ -247,8 +260,6 @@ function writeStateRecord(id, st, ended, next) {
   const plan = docs.filter((doc) => /(^|\/)proposal-v\d+\.md$/.test(doc.name));
   const agentDocs = docs.filter((doc) => /\/(congress|shoura|revisions|authority|dispatches)\//.test(`/${doc.name}`));
   const voteRecord = JSON.stringify(st.voteRecords || [], null, 2);
-  const taskRecord = JSON.stringify(st.tasks || [], null, 2);
-  const executionRecord = JSON.stringify(st.executionRecords || [], null, 2);
   const section = (title, items) =>
     `## ${title}\n\n${items.length ? items.map((item) => `### ${item.name}\n\n${item.text.trim()}`).join('\n\n') : 'No records yet.'}\n`;
   const rolePrompts = new Map();
@@ -285,7 +296,7 @@ function writeStateRecord(id, st, ended, next) {
     '',
     '## Tasks and execution evidence',
     '',
-    `\`\`\`json\n${JSON.stringify({ tasks: JSON.parse(taskRecord), executions: JSON.parse(executionRecord) }, null, 2)}\n\`\`\``,
+    `\`\`\`json\n${JSON.stringify({ tasks: st.tasks || [], executions: st.executionRecords || [] }, null, 2)}\n\`\`\``,
     '',
   ].join('\n');
   writeNew(file, body);
@@ -601,7 +612,8 @@ commands.task = ({ pos, flags }) => {
   } else if (action === 'complete') {
     const executionId = String(flags.execution || '');
     const execution = st.executionRecords.find((record) => record.id === executionId && record.taskId === taskId);
-    if (!execution || execution.exitCode !== 0) die(`task ${taskId} requires a successful runtime execution record`);
+    if (task.status !== 'IN_PROGRESS' || !validExecutionRecord(id, execution))
+      die(`task ${taskId} requires an active task and valid successful runtime execution record`);
     task.status = 'COMPLETED';
     task.completedByExecution = executionId;
   } else if (action === 'fail') {

@@ -197,6 +197,19 @@ function readState(id) {
   st.voteRecords ||= [];
   return st;
 }
+function validExecutionRecord(id, stored) {
+  if (!stored?.id || !stored.digest || !withinPath(path.resolve(ROOT, stored.file || ''), propDir(id))) return false;
+  const file = path.join(propDir(id), 'execution', `${stored.id}.json`);
+  if (stored.file !== rel(file) || !fs.existsSync(file)) return false;
+  try {
+    const execution = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const { digest, ...payload } = execution;
+    const actualDigest = createHash('sha256').update(JSON.stringify(payload)).digest('hex');
+    return digest === stored.digest && actualDigest === stored.digest && execution.proposalId === id && execution.proposalVersion === stored.proposalVersion && execution.governanceVersion === GOVERNANCE_VERSION && execution.status === 'EXECUTED' && execution.exitCode === 0;
+  } catch {
+    return false;
+  }
+}
 function writeState(id, st) {
   const f = path.join(propDir(id), 'state.json');
   st.updatedAt = isoNow().iso;
@@ -280,6 +293,10 @@ function writeStateRecord(id, st, ended, next) {
     '## Vote total and record',
     '',
     `\`\`\`json\n${voteRecord}\n\`\`\``,
+    '',
+    '## Tasks and execution evidence',
+    '',
+    `\`\`\`json\n${JSON.stringify({ tasks: st.tasks || [], executions: st.executionRecords || [] }, null, 2)}\n\`\`\``,
     '',
   ].join('\n');
   writeNew(file, body);
@@ -411,6 +428,11 @@ commands.state = ({ pos, flags }) => {
       approval.governanceVersion !== GOVERNANCE_VERSION
     )
       die('Authority cannot execute without current Shoura approval');
+  }
+  if (from === 'AUTHORITY' && to === 'QA_VALIDATION') {
+    const tasks = st.tasks || [];
+    if (!tasks.length || tasks.some((task) => task.proposalVersion !== st.version || task.status !== 'COMPLETED'))
+      die('QA requires every current-version Authority task to be completed with execution evidence');
   }
   if (
     from === 'SHOURA_VOTING' &&
@@ -590,7 +612,8 @@ commands.task = ({ pos, flags }) => {
   } else if (action === 'complete') {
     const executionId = String(flags.execution || '');
     const execution = st.executionRecords.find((record) => record.id === executionId && record.taskId === taskId);
-    if (!execution || execution.exitCode !== 0) die(`task ${taskId} requires a successful runtime execution record`);
+    if (task.status !== 'IN_PROGRESS' || !validExecutionRecord(id, execution))
+      die(`task ${taskId} requires an active task and valid successful runtime execution record`);
     task.status = 'COMPLETED';
     task.completedByExecution = executionId;
   } else if (action === 'fail') {

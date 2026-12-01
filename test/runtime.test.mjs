@@ -264,6 +264,26 @@ test('Presidential override requires interactive confirmation', () => {
   assert.equal(JSON.parse(run('status', id).stdout).state.state, 'DRAFT');
 });
 
+test('legacy state migrates without deleting history and invalidates prior approvals', () => {
+  const id = createProposal();
+  const statePath = path.join(temp, '.lx-congress', 'records', 'proposals', id, 'state.json');
+  const legacy = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+  delete legacy.schemaVersion;
+  legacy.panels = { congress: ['devils-advocate'], shoura: ['security-reviewer'], developers: 1 };
+  legacy.voteRecords = [{ panel: 'congress', result: 'PASS', proposalVersion: 1, round: 1 }];
+  fs.writeFileSync(statePath, JSON.stringify(legacy, null, 2) + '\n');
+  const migrated = JSON.parse(run('status', id).stdout).state;
+  assert.equal(migrated.schemaVersion, 2);
+  assert.equal(migrated.governanceVersion, 0);
+  assert.equal(migrated.migration.approvalsInvalidated, true);
+  assert.deepEqual(migrated.panels.congress, ['product-analyst', 'software-architect', 'senior-engineer', 'security-reliability', 'devils-advocate']);
+  assert.equal(migrated.voteRecords[0].result, 'PASS');
+  transition(id, 'CONGRESS_DELIBERATION');
+  const persisted = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+  assert.equal(persisted.schemaVersion, 2);
+  assert.equal(persisted.voteRecords[0].governanceVersion, undefined);
+});
+
 test('write guard blocks traversal and symlink escapes', () => {
   const guard = path.join(root, 'core', 'runtime', 'guard.mjs');
   const invoke = (target) => spawnSync(process.execPath, [guard, 'developer'], {
