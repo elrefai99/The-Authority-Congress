@@ -42,7 +42,7 @@ const startCongress = (id) => {
   assertRun(run('round', id, 'congress'), 0, 'Congress round creation failed');
 };
 const voteFile = (decision, objection = null) =>
-  `DECISION: ${decision}\nMAIN_POSITION: The current proposal meets the defined acceptance needs with bounded implementation scope.\nASSUMPTIONS: Existing account data behavior matches the repository evidence reviewed for this vote.\nSTRONGEST_COUNTERARGUMENT: Concurrent writes could still expose a migration failure not covered by current evidence.\nDECISION_CHANGING_EVIDENCE: A reproducible data-loss case would change this vote to reject pending a fix.\nSUPPORTING_EVIDENCE: The proposal defines acceptance checks and rollback behavior for account data.\nRISKS_AND_LIMITATIONS: Runtime checks cannot prove host isolation or semantic correctness of every test.\nJUSTIFICATION: Approve because the proposal addresses the stated risks and required behavior.\nEVIDENCE: The proposal defines acceptance checks and rollback behavior for account data.\nEVIDENCE_REF: proposal-v1.md#Acceptance\nOBJECTIONS_ADDRESSED: ${objection ? objection.id : 'none'}\n${objection ? `OBJECTION_RESOLUTION: ${objection.id} - ${objection.status === 'OPEN' ? 'UNRESOLVED' : 'RESOLVED'}: The proposal's rollback acceptance check addresses this specific concern and its disposition. | EVIDENCE_REF: proposal-v1.md#Acceptance\n` : ''}`;
+  `DECISION: ${decision}\nMAIN_POSITION: The current proposal meets the defined acceptance needs with bounded implementation scope.\nASSUMPTIONS: Existing account data behavior matches the repository evidence reviewed for this vote.\nSTRONGEST_COUNTERARGUMENT: Concurrent writes could still expose a migration failure not covered by current evidence.\nDECISION_CHANGING_EVIDENCE: A reproducible data-loss case would change this vote to reject pending a fix.\nSUPPORTING_EVIDENCE: The proposal defines acceptance checks and rollback behavior for account data.\nRISKS_AND_LIMITATIONS: Runtime checks cannot prove host isolation or semantic correctness of every test.\nJUSTIFICATION: Approve because the proposal addresses the stated risks and required behavior.\nEVIDENCE: The proposal defines acceptance checks and rollback behavior for account data.\nEVIDENCE_REF: proposal-v1.md#Acceptance\nEVIDENCE_QUOTE: \"The proposal preserves account data and verifies rollback behavior.\"\nOBJECTIONS_ADDRESSED: ${objection ? objection.id : 'none'}\n${objection ? `OBJECTION_RESOLUTION: ${objection.id} - ${objection.status === 'OPEN' ? 'UNRESOLVED' : 'RESOLVED'}: The proposal's rollback acceptance check addresses this specific concern and its disposition. | EVIDENCE_REF: proposal-v1.md#Acceptance\n` : ''}`;
 const writeVotes = (id, directory, agents, decision, objection = null) => {
   const folder = path.join('.lx-congress', 'records', 'proposals', id, directory);
   for (const agent of agents) write(path.join(folder, `${agent}.md`), voteFile(decision, objection));
@@ -207,6 +207,19 @@ test('vote tally binds trusted members, thresholds, evidence, objections, versio
   assertRun(result, 1, 'caller-controlled panel unexpectedly accepted');
 
   for (const agent of agents) write(path.join(voteDir, `${agent}.md`), voteFile('APPROVE', objection));
+  const firstVote = path.join(voteDir, `${agents[0]}.md`);
+  write(firstVote, voteFile('APPROVE', objection).replace('The proposal preserves account data and verifies rollback behavior.', 'This quote does not exist in the cited source.'));
+  result = run('tally', id, '--panel', 'congress', '--dir', voteDir, '--objections', 'OB-0001');
+  assert.equal(JSON.parse(result.stdout).result, 'INCOMPLETE');
+  assert.ok(JSON.parse(result.stdout).invalid[0].problems.some((problem) => problem.includes('QUOTE_NOT_FOUND')));
+  write('evidence-conflict.md', '## Evidence\nThe proposal does not preserve account data and verifies rollback behavior.\n');
+  write(firstVote, voteFile('APPROVE', objection)
+    .replace('proposal-v1.md#Acceptance', 'evidence-conflict.md#Evidence')
+    .replace('The proposal preserves account data and verifies rollback behavior.', 'The proposal does not preserve account data and verifies rollback behavior.'));
+  result = run('tally', id, '--panel', 'congress', '--dir', voteDir, '--objections', 'OB-0001');
+  assert.equal(JSON.parse(result.stdout).result, 'INCOMPLETE');
+  assert.ok(JSON.parse(result.stdout).invalid[0].problems.some((problem) => problem.includes('CONTRADICTED')));
+  for (const agent of agents) write(path.join(voteDir, `${agent}.md`), voteFile('APPROVE', objection));
   result = run('tally', id, '--panel', 'congress', '--dir', voteDir, '--objections', 'OB-0001');
   assert.equal(JSON.parse(result.stdout).result, 'PASS');
   assertRun(run('new', 'Injected panel', '--tier', 'complex', '--congress', 'developer'), 1, 'caller changed council membership');
@@ -295,11 +308,17 @@ test('write guard blocks traversal and symlink escapes', () => {
   assert.equal(invoke('../outside.txt').status, 2);
   const outside = path.resolve(temp, '..', `${path.basename(temp)}-outside`);
   fs.mkdirSync(outside, { recursive: true });
+  fs.writeFileSync(path.join(outside, 'evidence.md'), 'secret evidence\n');
   const proposalRoot = path.join(temp, '.lx-congress', 'records', 'proposals');
   fs.mkdirSync(proposalRoot, { recursive: true });
   const link = path.join(proposalRoot, 'escape');
   fs.symlinkSync(outside, link, 'junction');
   assert.equal(invoke(path.join('.lx-congress', 'records', 'proposals', 'escape', 'written.md')).status, 2);
+  const id = createProposal();
+  startCongress(id);
+  const escapedEvidence = run('objection', id, 'open', '--by', 'software-architect', '--text', 'External content may expose information outside this project boundary.', '--ref', 'escape/evidence.md');
+  assertRun(escapedEvidence, 1, 'evidence symlink escaped the project root');
+  assert.match(escapedEvidence.stderr, /existing evidence file or section/);
 });
 
 test('workflow distinguishes Shoura revision from rejection and invalidates approvals on version changes', () => {

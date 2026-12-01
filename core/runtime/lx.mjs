@@ -160,18 +160,65 @@ function withinPath(child, parent) {
   const relative = path.relative(parent, child);
   return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
 }
-function evidenceExists(reference, proposalId) {
+function retrieveEvidence(reference, proposalId) {
   const [name, anchor] = String(reference || '').split('#', 2);
-  if (!name || path.isAbsolute(name)) return false;
+  if (!name || path.isAbsolute(name)) return { status: 'MISSING_SOURCE' };
   const candidates = [path.resolve(ROOT, name), path.resolve(propDir(proposalId), name)];
-  const file = candidates.find((candidate) => {
+  const candidate = candidates.find((candidate) => {
     const relative = path.relative(ROOT, candidate);
     return !relative.startsWith('..') && !path.isAbsolute(relative) && fs.existsSync(candidate) && fs.statSync(candidate).isFile();
   });
-  if (!file) return false;
-  if (!anchor) return true;
-  const text = fs.readFileSync(file, 'utf8');
-  return text.toLowerCase().includes(anchor.toLowerCase());
+  if (!candidate) return { status: 'MISSING_SOURCE' };
+  let file;
+  let text;
+  try {
+    file = fs.realpathSync(candidate);
+    if (!withinPath(file, fs.realpathSync(ROOT))) return { status: 'INACCESSIBLE_SOURCE' };
+    text = fs.readFileSync(file, 'utf8');
+  } catch {
+    return { status: 'INACCESSIBLE_SOURCE' };
+  }
+  if (!anchor) return { status: 'RETRIEVED', file: rel(candidate), content: text };
+  const lineRange = anchor.match(/^L(\d+)(?:-L?(\d+))?$/i);
+  if (lineRange) {
+    const lines = text.split(/\r?\n/);
+    const start = Number(lineRange[1]);
+    const end = Number(lineRange[2] || lineRange[1]);
+    if (start < 1 || end < start || end > lines.length) return { status: 'MISSING_LOCATION', file: rel(candidate) };
+    return { status: 'RETRIEVED', file: rel(candidate), content: lines.slice(start - 1, end).join('\n') };
+  }
+  const slug = (value) => value.toLowerCase().replace(/^#+\s*/, '').trim().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
+  const lines = text.split(/\r?\n/);
+  const heading = lines.findIndex((line) => /^#{1,6}\s+/.test(line) && slug(line) === slug(anchor));
+  if (heading < 0) return { status: 'MISSING_LOCATION', file: rel(candidate) };
+  const level = (lines[heading].match(/^#+/)[0] || '').length;
+  let end = heading + 1;
+  while (end < lines.length && !new RegExp(`^#{1,${level}}\\s+`).test(lines[end])) end++;
+  return { status: 'RETRIEVED', file: rel(candidate), content: lines.slice(heading, end).join('\n') };
+}
+function checkEvidence(claim, reference, quote, proposalId) {
+  const source = retrieveEvidence(reference, proposalId);
+  if (source.status !== 'RETRIEVED') return { ...source, relevance: 'UNVERIFIED' };
+  const normalized = (value) => value.replace(/\s+/g, ' ').trim().toLocaleLowerCase();
+  const excerpt = String(quote || '');
+  if (!excerpt.trim()) return { status: 'MISSING_QUOTE', file: source.file, relevance: 'UNVERIFIED' };
+  if (!normalized(source.content).includes(normalized(excerpt)))
+    return { status: 'QUOTE_NOT_FOUND', file: source.file, relevance: 'UNVERIFIED' };
+  const tokens = (value) => new Set(value.toLocaleLowerCase().normalize('NFKC').match(/[\p{L}\p{N}]{3,}/gu) || []);
+  const stop = new Set(['the', 'and', 'for', 'with', 'that', 'this', 'from', 'into', 'are', 'was', 'were', 'can', 'has', 'have', 'will', 'not', 'does', 'but']);
+  const claimTokens = [...tokens(claim)].filter((token) => !stop.has(token));
+  const quoteTokens = tokens(excerpt);
+  const overlap = claimTokens.filter((token) => quoteTokens.has(token)).length;
+  const relevance = claimTokens.length ? overlap / claimTokens.length : 0;
+  const polarity = (value) => /\b(?:not|never|no|without|cannot|can't|doesn't|isn't|aren't|failed|fails|fail|false|rejects?)\b/i.test(value);
+  const contradiction = relevance >= 0.4 && polarity(claim) !== polarity(excerpt);
+  if (contradiction) return { status: 'CONTRADICTED', file: source.file, relevance: 'LEXICAL_HEURISTIC', overlap };
+  if (overlap < 2 || relevance < 0.4)
+    return { status: 'INSUFFICIENT_RELEVANCE', file: source.file, relevance: 'LEXICAL_HEURISTIC', overlap };
+  return { status: 'RELEVANT_QUOTE', file: source.file, relevance: 'LEXICAL_HEURISTIC', overlap, semanticCorrectness: 'UNVERIFIED' };
+}
+function evidenceExists(reference, proposalId) {
+  return retrieveEvidence(reference, proposalId).status === 'RETRIEVED';
 }
 function readState(id) {
   const st = JSON.parse(fs.readFileSync(path.join(propDir(id), 'state.json'), 'utf8'));
@@ -845,6 +892,7 @@ commands.tally = ({ pos, flags }) => {
     const justification = text.match(/^JUSTIFICATION:\s*(.+(?:\n(?![A-Z_]+:).+)*)/im)?.[1] || '';
     const evidence = text.match(/^EVIDENCE:\s*(.+(?:\n(?![A-Z_]+:).+)*)/im)?.[1] || '';
     const evidenceRef = text.match(/^EVIDENCE_REF:\s*(.+)$/im)?.[1] || '';
+    const evidenceQuote = text.match(/^EVIDENCE_QUOTE:\s*"([\s\S]*?)"\s*$/im)?.[1] || '';
     const addressed = text.match(/^OBJECTIONS_ADDRESSED:\s*(.*)$/im)?.[1] || '';
     const resolutions = [...text.matchAll(/^OBJECTION_RESOLUTION:\s*([A-Z]+-\d+)\s*[-:]\s*(RESOLVED|UNRESOLVED):\s*(.+?)\s*\|\s*EVIDENCE_REF:\s*(\S+)\s*$/gim)].map((match) => [match[0], match[1], match[3], match[4], match[2]]);
     const voteProblems = [];
@@ -857,7 +905,9 @@ commands.tally = ({ pos, flags }) => {
     if (!meaningful(evidence)) voteProblems.push('missing meaningful EVIDENCE');
     if (!meaningful(evidenceRef, 5) || !/[\/.#:]|\b(?:test|command|criterion|finding)\b/i.test(evidenceRef))
       voteProblems.push('EVIDENCE_REF needs a verifiable artifact, test, command, criterion, or finding');
-    if (!evidenceExists(evidenceRef, id)) voteProblems.push('EVIDENCE_REF does not resolve to an existing artifact or section');
+    const evidenceCheck = checkEvidence(evidence, evidenceRef, evidenceQuote, id);
+    if (!['RELEVANT_QUOTE'].includes(evidenceCheck.status))
+      voteProblems.push(`evidence ${evidenceCheck.status}: ${evidenceRef}`);
     const addressedIds = listOf(addressed.replace(/\bnone\b/i, ''));
     const unaddressed = objections.filter((id) => !addressedIds.includes(id));
     if ((objections.length && unaddressed.length) || (!objections.length && !/^none$/i.test(addressed.trim())))
@@ -907,7 +957,8 @@ commands.tally = ({ pos, flags }) => {
     blockers,
     objections,
     identityVerification: 'UNSUPPORTED',
-    evidenceVerification: 'ARTIFACT_EXISTS_ONLY',
+    evidenceVerification: 'QUOTE_AND_LEXICAL_RELEVANCE',
+    semanticCorrectness: 'UNVERIFIED',
     result,
     recordedAt: isoNow().iso,
   };
