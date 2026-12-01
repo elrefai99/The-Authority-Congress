@@ -19,7 +19,7 @@ authority/execution-plan.md, ownership.json, tasks/, progress-01.md, qa/logs/, q
 presidential/decisions.md     every PRESIDENTIAL_OVERRIDE, append-only
 state.json                    current state, counters, panels
 history.md                    chronological decision history, append-only
-states/*.md                  full stage-end snapshots with UUIDv7 task ID, plan, role prompts and reports, and vote records
+states/*.md                  full stage-end snapshots with UUIDv7 task ID, plan, role prompts and reports, votes, tasks, and execution references
 dispatches/*.md              exact persistent task, role prompt, and input content sent to each agent
 ```
 

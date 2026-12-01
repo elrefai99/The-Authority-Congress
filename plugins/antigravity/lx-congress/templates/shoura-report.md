@@ -11,7 +11,7 @@ One subsection per reviewer, with finding IDs.
 |---|---|---|---|
 
 ## Critical issues and blockers
-List every `BLOCKER[...]` line. If none, say "none reported".
+List every structured OPEN critical objection from the governance runtime. Free-text blocker labels are not authoritative.
 
 ## Individual decisions
 | Reviewer | Decision | Reason |
@@ -21,4 +21,4 @@ List every `BLOCKER[...]` line. If none, say "none reported".
 Threshold: {{THRESHOLD}} of {{PANEL}} approvals. Blockers present: yes/no. Tally result: {{RESULT}}.
 
 ## Final recommendation
-APPROVE FOR EXECUTION / RETURN TO CONGRESS.
+APPROVE / REJECT / RETURN FOR REVISION.

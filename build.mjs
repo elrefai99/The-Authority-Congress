@@ -32,6 +32,11 @@ for (const t of targets) {
   const outDir = path.join(here, 'dist', t);
   fs.rmSync(outDir, { recursive: true, force: true }); // only our own generated output
   const res = mod.build({ coreDir, adapterDir: path.join(here, 'adapters', t), outDir, version });
+  fs.copyFileSync(
+    path.join(coreDir, 'shared', 'adapter-capabilities.json'),
+    path.join(res.pluginRoot, 'references', 'adapter-capabilities.json')
+  );
+  fs.copyFileSync(path.join(coreDir, 'governance.json'), path.join(res.pluginRoot, 'references', 'governance.json'));
   const packageDir = path.join(here, 'plugins', t, 'lx-congress');
   fs.rmSync(packageDir, { recursive: true, force: true });
   fs.cpSync(res.pluginRoot, packageDir, { recursive: true });

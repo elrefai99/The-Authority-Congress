@@ -76,7 +76,7 @@ Simple and medium work may use smaller panels. TAC labels the full workflow only
 1. **Frame the work.** TAC classifies scope and selects a simple, medium, or full workflow.
 2. **Congress proposes.** Members analyze and challenge the proposal independently. Congress votes; the full panel needs 3 of 5 approvals.
 3. **Shoura reviews.** Reviewers identify objections and blockers. The full panel needs 3 of 4 approvals. An unresolved critical security or data-loss blocker prevents approval.
-4. **Revise when needed.** A Shoura rejection or revision request returns the proposal to Congress. Congress addresses findings, creates a new proposal version, and votes again before Shoura reviews it.
+4. **Revise when requested.** Shoura may approve, reject, or return the proposal. Only a return starts a new Congress version and vote; outright rejection stops unless the President explicitly overrides it.
 5. **The Authority executes.** After Shoura approval, the Manager coordinates separate Developer workstreams. Independent QA runs relevant checks and reports actual evidence.
 6. **The President decides.** You accept, reject, request changes, or request more testing. Only an explicit instruction can override a vote or skip a governance stage.
 
@@ -105,9 +105,13 @@ Read-only work stays entirely in the conversation, including review findings and
 
 TAC uses Node.js 18 or newer and does not require a platform-specific shell. CI builds and runs smoke checks on Windows, Ubuntu, and macOS with Node.js 18, 20, and 22. Multi-agent workflows use native subagents provided by each coding agent.
 
+The adapter matrix separates configured features from host guarantees. No adapter currently verifies agent identity, governance authorization, filesystem isolation, or execution isolation. Ballots use configured role filenames but remain unauthenticated; the President must review them before approving each stage handoff. Vote evidence requires a retrieved source section and exact quote. Runtime checks report only lexical relevance and direct polarity conflicts; semantic correctness remains unverified.
+
 ## Documentation
 
 - [Role roster](core/shared/agent-roster.md)
+- [Trusted governance policy](core/governance.json)
+- [Adapter capability and verification matrix](core/shared/adapter-capabilities.json)
 - [Workflow tiers](core/workflow/tiers.md)
 - [Voting and revision loop](core/workflow/voting-and-revision.md)
 - [Workflow state machine](core/workflow/state-machine.md)

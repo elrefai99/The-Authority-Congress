@@ -25,7 +25,7 @@ For in-memory dispatch, use `MODE: READ_ONLY`, omit `OUTPUT_FILE`, include the n
 
 Show reports and plans as Markdown in chat. Any stage may ask relevant questions and must wait for answers before finalizing. Congress members ask exactly two distinct, task-specific, challenging questions each, labeled `QUESTION 1:` and `QUESTION 2:`. Validate question files with `lx.mjs check --questions` against the task context; revise multi-part, generic, shallow, repetitive, or weakly linked questions. The text gate is a heuristic; it cannot guarantee question depth or relevance. After answers, agents analyze independently and separate facts, assumptions, and unknowns. Never share reports before asking the President and receiving exact `start`. If approved, challenge the evidence, failure paths, and strongest alternative; preserve disagreement and vote independently. Votes need explicit reasoning, evidence references, and resolved dispositions for every major objection. Show the draft plan for discussion, ask targeted follow-ups, incorporate corrections, then vote. Do not rush to a final recommendation while material questions remain.
 
-Apply the same governance in memory: Congress passes at 3/5 in the full workflow; Shoura passes at 3/4 with no unresolved critical security or data-loss blocker. Shoura rejection or revision returns to Congress for a revised proposal and new vote. Track state, versions, findings, and dissent in the conversation. Full workflow remains exactly 5 Congress roles, 4 Shoura roles, and 6 Authority instances: one Manager, four separate Developers, and one independent QA Engineer. Reduced tiers follow `references/tiers.md` and are never called full.
+Apply the same governance in memory: Congress passes at 3/5 in the full workflow; Shoura passes at 3/4 with no unresolved critical security or data-loss objection. Shoura may approve, reject, or return the proposal for revision. Only a return triggers a revised proposal and new Congress vote; rejection stops unless the President explicitly overrides it. Track state, versions, findings, and dissent in the conversation. Full workflow remains exactly 5 Congress roles, 4 Shoura roles, and 6 Authority instances: one Manager, four separate Developers, and one independent QA Engineer. Reduced tiers follow `references/tiers.md` and are never called full.
 
 ## Stage handoff gates
 
@@ -33,7 +33,7 @@ For file-authorized stage-based TAC workflows, run `scripts/lx.mjs snapshot <ID>
 
 - Congress pass: after `start`, transition state, read the resulting Congress `.md` snapshot and approved proposal, and give both to every Shoura reviewer.
 - Shoura approval: after `start`, transition state, read the Shoura snapshot and approved plan, and give both to The Authority Manager before planning.
-- Shoura rejection or revision: show the Shoura report, ask before transition, then pass the resulting snapshot and revised plan to Congress only after `start`.
+- Shoura return for revision: show the report, ask before transition, then pass the objection records and revised plan to Congress only after `start`. An outright rejection stops unless the President overrides it.
 - Read-only workflows: show the completed report as Markdown in chat. Ask before starting the next stage, then pass that exact content forward. Create no project files.
 
 Create only TAC state, stage snapshot, and report files after explicit Presidential authorization. Other project files still require explicit authorization. Standalone role consultations remain advisory and never implement changes.

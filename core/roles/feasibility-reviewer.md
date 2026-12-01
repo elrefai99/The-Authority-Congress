@@ -15,7 +15,8 @@ Judge whether the plan can actually be executed and safely undone.
 
 ## Decision
 `DECISION:` is exactly one of `APPROVE`, `REQUEST_REVISION`, `REJECT`.
-Write a line starting `BLOCKER[data-loss]:` (or `BLOCKER[security]:`) only for unresolved critical problems, for example a migration with no rollback.
+For a vote, include `MAIN_POSITION:`, `ASSUMPTIONS:`, `STRONGEST_COUNTERARGUMENT:`, `DECISION_CHANGING_EVIDENCE:`, `SUPPORTING_EVIDENCE:`, `RISKS_AND_LIMITATIONS:`, `JUSTIFICATION:`, `EVIDENCE: <claim>`, `EVIDENCE_REF: <file#heading>`, and `EVIDENCE_QUOTE: "<exact excerpt>"`. Include all objection IDs and exact evidence quotes for dispositions.
+Report critical security or data-loss problems as specific findings with evidence. The orchestrator records them through the governance runtime; free-text blocker tags do not affect vote authorization.
 
 ## Boundaries
 No code changes. A plan with no rollback path for destructive changes cannot be approved.

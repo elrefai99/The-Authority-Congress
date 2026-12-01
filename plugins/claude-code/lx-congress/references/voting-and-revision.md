@@ -1,17 +1,18 @@
 # Voting and the mandatory revision loop
 
 ## Voting
-- Panels come from `state.json` (`panels.congress`, `panels.shoura`). Threshold = floor(n/2) + 1: 3 of 5 for the full Congress, 3 of 4 for the full Shoura, 2 of 3 and 2 of 2 for Medium tier panels.
-- Congress votes: `APPROVE` or `REJECT`, each with explicit reasoning in `JUSTIFICATION:`, supporting facts in `EVIDENCE:`, a verifiable `EVIDENCE_REF:`, and `OBJECTIONS_ADDRESSED:` listing each major objection ID or `none`.
+- Panels and thresholds come from the bundled trusted tier configuration. Callers cannot provide panel members or thresholds. Threshold = floor(n/2) + 1: 3 of 5 for full Congress, 3 of 4 for full Shoura, 2 of 3 and 2 of 2 for Medium tier, 1 of 1 for each Simple council.
+- Congress votes: `APPROVE` or `REJECT`, each with explicit reasoning in `JUSTIFICATION:`, a claim in `EVIDENCE:`, `EVIDENCE_REF: <file#heading>`, and `EVIDENCE_QUOTE: "<exact excerpt>"`. The runtime retrieves the section, checks the quoted excerpt, applies a lexical relevance and direct-polarity heuristic, and reports semantic correctness as `UNVERIFIED`.
 - Shoura decisions: `APPROVE`, `REQUEST_REVISION`, `REJECT`. Only `APPROVE` counts toward the threshold. Each decision needs the same reasoning and evidence fields, plus an explicit objection disposition.
-- A line `BLOCKER[security]:` or `BLOCKER[data-loss]:` in any Shoura file blocks automatic approval regardless of count (`lx.mjs tally` returns `BLOCKED`).
+- Record objections with `lx.mjs objection <ID> open --by <role> --text <specific objection> --ref <existing evidence> --severity critical|major|minor --type security|data-loss|other`. Caller-supplied blocker text does not affect the tally. An open critical objection blocks Shoura approval until resolution.
 - Tallies come from `lx.mjs tally`, which reads the agents' own files. Never tally from paraphrased replies. A missing or malformed file is `INCOMPLETE`, never an approval: retry that agent once, then escalate to the President with the failure recorded.
-- Run tally with the complete major objection list: `--objections <IDs|none>`. Each listed objection needs `OBJECTION_RESOLUTION: <ID> - RESOLVED: <change or reason> | EVIDENCE_REF: <reference>`. Missing reasoning, references, or resolved dispositions make the tally `INCOMPLETE`. A passing count cannot override an unresolved objection or a Shoura critical blocker. Runtime text checks cannot prove evidence is true or reasoning is sound.
-- The President can override any result (`lx.mjs override`).
+- Run tally with the exact objection IDs recorded by the runtime: `--objections <IDs|none>`. The runtime rejects missing, extra, stale, or unresolvable objections. Each vote must include `OBJECTION_RESOLUTION: <ID> - RESOLVED: <claim> | EVIDENCE_REF: <file#heading> | EVIDENCE_QUOTE: "<exact excerpt>"`. A passing count cannot override an open critical Shoura objection.
+- Role names and vote files do not authenticate voters. The host does not expose a verified agent identity to the runtime. Treat ballots as untrusted inputs; the President must inspect them before approving a stage handoff. Identity verification remains `UNSUPPORTED`.
+- `lx.mjs override` needs an interactive console confirmation. It records the decision, but does not authenticate a human beyond the local host session.
 
 ## Revision loop (Shoura -> Congress, never Shoura -> Authority)
-1. Shoura report lists every objection with an ID (`AR-02`, `SR-01`, ...) and every blocker. Preserve the complete major objection IDs for the next Congress tally.
-2. `lx.mjs state ... --to SHOURA_REJECTED`, then `REVISION_REQUIRED`, then `CONGRESS_DELIBERATION`.
+1. Shoura records each objection through `lx.mjs objection`; the runtime assigns the ID and tracks OPEN or RESOLVED status. A majority may APPROVE, RETURN_FOR_REVISION, or REJECT.
+2. For RETURN_FOR_REVISION only: transition to `SHOURA_RETURNED`, then `REVISION_REQUIRED`, then `CONGRESS_DELIBERATION`. `SHOURA_REJECTED` has no execution or revision path without an explicit Presidential override.
 3. Open `round <id> revision` and `round <id> congress`.
 4. Congress agents run in **REVISE** mode, in parallel. Each receives only: the objection list for its domain, the changed or disputed plan sections, and the path of the current plan. Not the whole history.
 5. The orchestrator merges answers into plan v(N+1) using `templates/proposal.md`, including the finding disposition table and the "changes from previous version" section.
