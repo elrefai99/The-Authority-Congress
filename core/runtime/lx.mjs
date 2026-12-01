@@ -61,7 +61,7 @@ function findRoot() {
 const ROOT = findRoot();
 const LX_DIR = path.join(ROOT, '.lx-congress');
 const PROPOSALS = path.join(LX_DIR, 'records', 'proposals');
-const ROLE_PROMPTS = [path.resolve(SELF_DIR, '..', 'agents'), path.resolve(SELF_DIR, '..', 'roles')].find((dir) => fs.existsSync(dir));
+const ROLE_PROMPTS = [path.resolve(SELF_DIR, '..', 'agents'), path.resolve(SELF_DIR, '..', 'roles')].find((dir) => fs.existsSync(dir)) || path.resolve(SELF_DIR, '..', 'roles');
 
 const pad = (n, w = 2) => String(n).padStart(w, '0');
 
@@ -104,13 +104,19 @@ const governancePath = [
 ].find((file) => fs.existsSync(file));
 if (!governancePath) die('bundled governance.json is missing');
 const GOVERNANCE = JSON.parse(fs.readFileSync(governancePath, 'utf8'));
-if (GOVERNANCE.schemaVersion !== 1 || !Number.isInteger(GOVERNANCE.version) || !GOVERNANCE.tiers)
+if (GOVERNANCE.schemaVersion !== 1 || !Number.isInteger(GOVERNANCE.version) || GOVERNANCE.version < 1 || !GOVERNANCE.tiers)
   die('bundled governance.json has an unsupported schema');
 const TIERS = GOVERNANCE.tiers;
 for (const [name, tier] of Object.entries(TIERS))
   for (const panel of ['congress', 'shoura'])
     if (!Array.isArray(tier[panel]) || !Number.isInteger(tier[`${panel}Threshold`]) || tier[`${panel}Threshold`] < 1 || tier[`${panel}Threshold`] > tier[panel].length)
       die(`bundled governance tier ${name} has invalid ${panel} policy`);
+for (const [name, tier] of Object.entries(TIERS)) {
+  if (new Set(tier.congress).size !== tier.congress.length || new Set(tier.shoura).size !== tier.shoura.length)
+    die(`bundled governance tier ${name} has duplicate council members`);
+  if (!Number.isInteger(tier.developers) || tier.developers < 1 || tier.developers > 4)
+    die(`bundled governance tier ${name} has invalid developer count`);
+}
 const CONGRESS = [...new Set(Object.values(TIERS).flatMap((tier) => tier.congress))];
 const SHOURA = [...new Set(Object.values(TIERS).flatMap((tier) => tier.shoura))];
 const VOTES = {
@@ -386,14 +392,6 @@ commands.state = ({ pos, flags }) => {
   }
   if (from === 'CONGRESS_VOTING' && to === 'SHOURA_REVIEW' && latestVote('congress')?.result !== 'PASS')
     die('Congress cannot advance without a complete passing tally');
-  if (
-    from === 'CONGRESS_VOTING' &&
-    to === 'SHOURA_REVIEW' &&
-    (latestVote('congress')?.proposalVersion !== st.version ||
-      latestVote('congress')?.round !== st.counters.congress ||
-      latestVote('congress')?.governanceVersion !== GOVERNANCE_VERSION)
-  )
-    die('Congress vote does not match the current proposal version, round, and governance configuration');
   if (from === 'CONGRESS_VOTING' && to === 'CONGRESS_REJECTED' && latestVote('congress')?.result !== 'REJECT')
     die('Congress rejection requires a majority rejecting tally');
   if (from === 'CONGRESS_VOTING' && to === 'CONGRESS_DELIBERATION' && latestVote('congress')?.result !== 'NO_DECISION')
@@ -405,14 +403,6 @@ commands.state = ({ pos, flags }) => {
     if (vote?.proposalVersion !== st.version || vote?.round !== st.counters.shoura || vote?.governanceVersion !== GOVERNANCE_VERSION)
       die('Shoura vote does not match the current proposal version, round, and governance configuration');
   }
-  if (
-    from === 'SHOURA_VOTING' &&
-    to === 'SHOURA_APPROVED' &&
-    (latestVote('shoura')?.proposalVersion !== st.version ||
-      latestVote('shoura')?.round !== st.counters.shoura ||
-      latestVote('shoura')?.governanceVersion !== GOVERNANCE_VERSION)
-  )
-    die('Shoura vote does not match the current proposal version, round, and governance configuration');
   if (from === 'SHOURA_APPROVED' && to === 'AUTHORITY') {
     const approval = latestVote('shoura');
     if (
@@ -573,7 +563,7 @@ commands.task = ({ pos, flags }) => {
     if (!/^[A-Z0-9][A-Z0-9-]{0,39}$/.test(nextId)) die('--task-id must be a stable uppercase task ID');
     if (!['authority-manager', 'developer', 'qa-engineer'].includes(owner)) die('--owner must be an Authority role');
     if (summary.trim().length < 20) die('--text must describe the task and its acceptance criteria');
-    if (!files.length || files.some((file) => path.isAbsolute(file) || file.split(/[\\/]/).includes('..')))
+    if (!files.length || files.some((file) => path.isAbsolute(file) || file.split(/[\\/]/).includes('..') || path.resolve(ROOT, file) === ROOT))
       die('--files must list one or more project-relative paths');
     const normalizedFiles = files.map((file) => path.resolve(ROOT, file));
     for (let index = 0; index < normalizedFiles.length; index++)
@@ -937,7 +927,17 @@ commands.run = ({ pos, flags }) => {
     if (!task || task.status !== 'IN_PROGRESS') die('Authority execution requires an active current-version task');
   }
   const startedAt = isoNow().iso;
-  const result = spawnSync(command, args, {
+  let program = command;
+  let commandArgs = args;
+  if (process.platform === 'win32' && /^npm(?:\.cmd)?$/i.test(command)) {
+    const npmCli = path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js');
+    if (!fs.existsSync(npmCli)) die('could not locate the bundled npm CLI for safe Windows execution');
+    program = process.execPath;
+    commandArgs = [npmCli, ...args];
+  }
+  if (process.platform === 'win32' && /\.(?:cmd|bat)$/i.test(command) && !/^npm\.cmd$/i.test(command))
+    die('Windows .cmd and .bat files are not launched through a shell; use a direct executable');
+  const result = spawnSync(program, commandArgs, {
     cwd: ROOT,
     encoding: 'utf8',
     shell: false,
@@ -954,6 +954,8 @@ commands.run = ({ pos, flags }) => {
     taskId,
     command,
     args,
+    program,
+    commandArgs,
     cwd: '.',
     startedAt,
     endedAt: isoNow().iso,

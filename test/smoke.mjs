@@ -13,6 +13,11 @@ const capabilities = readJson(path.join(root, 'core', 'shared', 'adapter-capabil
 const governance = readJson(path.join(root, 'core', 'governance.json'));
 const skills = ['lx-congress', 'tac', 'tac-congress', 'tac-shoura', 'tac-authority', 'tac-veto'];
 const targets = ['claude-code', 'codex', 'antigravity', 'cursor'];
+assert.deepEqual(Object.keys(capabilities.adapters).sort(), [...targets].sort());
+for (const adapter of Object.values(capabilities.adapters)) {
+  for (const key of ['agentIdentity', 'governanceAuthorization', 'filesystemIsolation', 'executionIsolation', 'verificationStatus'])
+    assert.ok(capabilities.verificationStatuses.includes(adapter[key]), `Invalid capability status: ${key}`);
+}
 
 const skillsByTarget = {
   'claude-code': ['run', 'tac', 'tac-congress', 'tac-shoura', 'tac-authority', 'tac-veto'],
