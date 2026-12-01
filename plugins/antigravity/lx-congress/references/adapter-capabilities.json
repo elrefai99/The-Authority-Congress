@@ -1,6 +1,10 @@
 {
   "schemaVersion": 1,
-  "verificationStatuses": ["VERIFIED", "UNVERIFIED", "UNSUPPORTED"],
+  "verificationStatuses": [
+    "VERIFIED",
+    "UNVERIFIED",
+    "UNSUPPORTED"
+  ],
   "trustBoundary": "TAC prompts and local JavaScript cannot authenticate host agents or constrain a process with unrestricted access to its operating system account.",
   "adapters": {
     "claude-code": {
