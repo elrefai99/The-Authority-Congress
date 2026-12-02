@@ -291,7 +291,8 @@ test('Arabic proposal evidence is retrieved and tallied', () => {
   assertRun(tally, 0);
   assert.equal(JSON.parse(tally.stdout).result, 'PASS', tally.stdout);
   const negated = voteFile('APPROVE', null, 2)
-    .replace('The proposal preserves account data and verifies rollback behavior.', '\u0644\u0627 \u064a\u062d\u0645\u064a \u0627\u0644\u0645\u0644\u062e\u0635 \u0628\u064a\u0627\u0646\u0627\u062a \u0627\u0644\u062d\u0633\u0627\u0628 \u0648\u064a\u062f\u0639\u0645 \u0627\u0644\u062a\u0631\u0627\u062c\u0639.');
+    .replace('EVIDENCE: The proposal preserves account data and verifies rollback behavior.', 'EVIDENCE: \u0644\u0627 \u064a\u062d\u0645\u064a \u0627\u0644\u0645\u0644\u062e\u0635 \u0628\u064a\u0627\u0646\u0627\u062a \u0627\u0644\u062d\u0633\u0627\u0628 \u0648\u064a\u062f\u0639\u0645 \u0627\u0644\u062a\u0631\u0627\u062c\u0639.')
+    .replace('EVIDENCE_QUOTE: "The proposal preserves account data and verifies rollback behavior."', `EVIDENCE_QUOTE: "${claim}"`);
   write(path.join(directory, agents[0] + '.md'), negated);
   const contradiction = run('tally', id, '--panel', 'congress', '--dir', directory, '--objections', 'none');
   assert.equal(JSON.parse(contradiction.stdout).evidenceChecks[agents[0]].status, 'CONTRADICTED');

@@ -1,19 +1,24 @@
 # Proposal v{{VERSION}}: {{TITLE}}
 
-> Consolidated implementation plan produced by Congress. Previous version: {{PREVIOUS}}.
+> Consolidated implementation proposal produced by Congress. Previous version: {{PREVIOUS}}.
 
-## 1. Problem statement
-## 2. Proposed solution
-## 3. Functional requirements
-## 4. Non-functional requirements
-## 5. Architecture and design
-## 6. Implementation strategy
-## 7. Dependencies
-## 8. Risks and mitigation
-## 9. Acceptance criteria
-## 10. Testing strategy
-## 11. Estimated complexity
-## 12. Alternative approaches (and why rejected)
+## Problem statement
+## Objective
+## Scope
+## Proposed solution
+## Functional requirements
+## Non-functional requirements
+## Security requirements
+## Constraints
+## Dependencies
+## Risks
+## Assumptions
+## Acceptance criteria
+## Expected results
+## Congress decisions
+## Voting record
+## Related round references
+## Outstanding obligations
 
 ## 13. Finding disposition
 Every finding ID from the analysis, challenge and revision files is listed once.

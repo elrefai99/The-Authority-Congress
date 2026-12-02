@@ -1,6 +1,6 @@
 # LX Congress — Canonical Agent Roster
 
-The full workflow uses **15 subagent instances across three sequential stages**.
+Every tier uses five Congress agents and four Shoura agents. The full workflow uses **15 subagent instances across three sequential stages**.
 
 ## Congress — 5 agents
 1. `lx-product-analyst` — Product Analyst
@@ -37,4 +37,4 @@ The four Developers are four separately spawned subagent instances, not one agen
 - **Peak concurrency: 6** (the Authority stage); the three councils run sequentially.
 - There are 12 distinct role definitions because the Developer role is instantiated four times.
 
-Simple and medium tiers may use reduced panels to save tokens. They must never be described as the full 15-agent workflow. If the President explicitly requests the full workflow, use the exact 5/4/6 roster regardless of task classification.
+Every Council uses its full constitutional panel in every tier. The selected tier only changes the number of Authority developers.
