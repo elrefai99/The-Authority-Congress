@@ -66,16 +66,16 @@ $tac-veto Record my explicit decision to override proposal <ID> at <stage> becau
 |---|---:|---|
 | President | You | Set goals and scope, decide at governance gates, accept delivery, or explicitly veto a decision. |
 | Congress | 5 | Analyze requirements, architecture, feasibility, security, and counterarguments. Passes with 3/5 approvals in the full workflow. |
-| Shoura | 4 | Review architecture, code quality, security, and feasibility. Passes with 3/4 approvals and no unresolved critical security or data-loss blocker. |
+| Shoura | 4 | Review architecture, code quality, security, and feasibility. Requires unanimous 4/4 approval and no unresolved critical security or data-loss blocker. |
 | The Authority | 6 | One Manager, four separate Developers with distinct ownership, and one independent QA Engineer. |
 
-Simple and medium work may use smaller panels. TAC labels the full workflow only when it uses all 5 Congress roles, 4 Shoura roles, and 6 Authority instances.
+Every tier uses all 5 Congress roles, all 4 Shoura roles, and all 6 Authority roles: one Manager, four separately assigned Developers, and one independent QA Engineer.
 
 ## Workflow and Governance
 
 1. **Frame the work.** TAC classifies scope and selects a simple, medium, or full workflow.
-2. **Congress proposes.** Members analyze and challenge the proposal independently. Congress votes; the full panel needs 3 of 5 approvals.
-3. **Shoura reviews.** Reviewers identify objections and blockers. The full panel needs 3 of 4 approvals. An unresolved critical security or data-loss blocker prevents approval.
+2. **Congress proposes.** Members submit three questions each, receive President answers, analyze independently, and vote. Congress needs 3 of 5 approvals.
+3. **Shoura reviews.** Four reviewers identify objections and produce a detailed plan. Shoura needs unanimous 4 of 4 approval. Open security and critical data-loss objections block override, execution, and delivery.
 4. **Revise when requested.** Shoura may approve, reject, or return the proposal. Only a return starts a new Congress version and vote; outright rejection stops unless the President explicitly overrides it.
 5. **The Authority executes.** After Shoura approval, the Manager coordinates separate Developer workstreams. Independent QA runs relevant checks and reports actual evidence.
 6. **The President decides.** You accept, reject, request changes, or request more testing. Only an explicit instruction can override a vote or skip a governance stage.
@@ -103,7 +103,7 @@ Read-only work stays entirely in the conversation, including review findings and
 | Linux | Supported |
 | macOS | Supported |
 
-TAC uses Node.js 18 or newer and does not require a platform-specific shell. CI builds and runs smoke checks on Windows, Ubuntu, and macOS with Node.js 18, 20, and 22. Multi-agent workflows use native subagents provided by each coding agent.
+TAC supports Node.js 20 or newer, including Node.js 26, and Bun. CI builds and tests on Windows, Ubuntu, and macOS with Node.js 20, 22, and 26, plus Bun on Ubuntu. Multi-agent workflows use native subagents provided by each coding agent.
 
 The adapter matrix separates configured features from host guarantees. No adapter currently verifies agent identity, governance authorization, filesystem isolation, or execution isolation. Ballots use configured role filenames but remain unauthenticated; the President must review them before approving each stage handoff. Vote evidence requires a retrieved source section and exact quote. Runtime checks report only lexical relevance and direct polarity conflicts; semantic correctness remains unverified.
 
@@ -125,7 +125,7 @@ The adapter matrix separates configured features from host guarantees. No adapte
 
 ## Contributing
 
-Keep platform-neutral rules in `core/` and host-specific behavior in `adapters/`. After changes, run `npm run build` and `npm test`; include both results in your pull request.
+Keep platform-neutral rules in `core/` and host-specific behavior in `adapters/`. With Node.js, run `npm run build` and `npm test`. With Bun, run `bun run build:bun` and `bun run test:bun`. Include build and test results in your pull request.
 
 <details>
 <summary>Remove files from the legacy project installer</summary>
@@ -139,7 +139,7 @@ $skills = 'tac', 'tac-congress', 'tac-shoura', 'tac-authority', 'tac-veto', 'lx-
 foreach ($name in $skills) {
   Remove-Item -LiteralPath ".agents/skills/$name" -Recurse -Force -ErrorAction SilentlyContinue
 }
-$roles = 'product-analyst', 'software-architect', 'senior-engineer', 'security-reliability', 'devils-advocate', 'architecture-reviewer', 'code-quality-reviewer', 'security-reviewer', 'feasibility-reviewer', 'authority-manager', 'developer', 'qa-engineer'
+$roles = 'product-analyst', 'software-architect', 'senior-engineer', 'security-reliability', 'devils-advocate', 'architecture-reviewer', 'code-quality-reviewer', 'security-reviewer', 'feasibility-reviewer', 'authority-manager', 'developer-1', 'developer-2', 'developer-3', 'developer-4', 'qa-engineer'
 foreach ($name in $roles) {
   Remove-Item -LiteralPath ".codex/agents/lx-$name.toml" -Force -ErrorAction SilentlyContinue
 }
@@ -153,7 +153,7 @@ Linux and macOS:
 for name in tac tac-congress tac-shoura tac-authority tac-veto lx-congress; do
   rm -rf ".agents/skills/$name"
 done
-for name in product-analyst software-architect senior-engineer security-reliability devils-advocate architecture-reviewer code-quality-reviewer security-reviewer feasibility-reviewer authority-manager developer qa-engineer; do
+for name in product-analyst software-architect senior-engineer security-reliability devils-advocate architecture-reviewer code-quality-reviewer security-reviewer feasibility-reviewer authority-manager developer-1 developer-2 developer-3 developer-4 qa-engineer; do
   rm -f ".codex/agents/lx-$name.toml"
 done
 rm -rf .lx-congress/runtime .lx-congress/kit

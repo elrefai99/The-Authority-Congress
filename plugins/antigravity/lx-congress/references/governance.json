@@ -4,17 +4,7 @@
   "tiers": {
     "simple": {
       "congress": [
-        "product-analyst"
-      ],
-      "congressThreshold": 1,
-      "shoura": [
-        "architecture-reviewer"
-      ],
-      "shouraThreshold": 1,
-      "developers": 1
-    },
-    "medium": {
-      "congress": [
+        "product-analyst",
         "software-architect",
         "senior-engineer",
         "security-reliability",
@@ -24,10 +14,29 @@
       "shoura": [
         "architecture-reviewer",
         "code-quality-reviewer",
-        "security-reviewer"
+        "security-reviewer",
+        "feasibility-reviewer"
       ],
-      "shouraThreshold": 2,
-      "developers": 2
+      "shouraThreshold": 4,
+      "developers": 4
+    },
+    "medium": {
+      "congress": [
+        "product-analyst",
+        "software-architect",
+        "senior-engineer",
+        "security-reliability",
+        "devils-advocate"
+      ],
+      "congressThreshold": 3,
+      "shoura": [
+        "architecture-reviewer",
+        "code-quality-reviewer",
+        "security-reviewer",
+        "feasibility-reviewer"
+      ],
+      "shouraThreshold": 4,
+      "developers": 4
     },
     "complex": {
       "congress": [
@@ -44,7 +53,7 @@
         "security-reviewer",
         "feasibility-reviewer"
       ],
-      "shouraThreshold": 3,
+      "shouraThreshold": 4,
       "developers": 4
     }
   }

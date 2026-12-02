@@ -102,14 +102,44 @@
       "description": "LX Authority Manager: task graph, file ownership, integration and final diff review. Invoked only by the TAC orchestrator."
     },
     {
-      "id": "developer",
+      "id": "developer-1",
       "authority": "authority",
-      "title": "Software Developer",
-      "prefix": "DEV",
+      "title": "Software Developer 1",
+      "prefix": "DEV1",
       "model": "inherit",
-      "access": "developer",
+      "access": "developer-1",
       "maxTurns": 60,
-      "description": "LX Authority Developer: implements one assigned task within its file ownership. Invoked only by the TAC orchestrator."
+      "description": "LX Authority Developer 1: implements only task files assigned to developer-1. Invoked only by the TAC orchestrator."
+    },
+    {
+      "id": "developer-2",
+      "authority": "authority",
+      "title": "Software Developer 2",
+      "prefix": "DEV2",
+      "model": "inherit",
+      "access": "developer-2",
+      "maxTurns": 60,
+      "description": "LX Authority Developer 2: implements only task files assigned to developer-2. Invoked only by the TAC orchestrator."
+    },
+    {
+      "id": "developer-3",
+      "authority": "authority",
+      "title": "Software Developer 3",
+      "prefix": "DEV3",
+      "model": "inherit",
+      "access": "developer-3",
+      "maxTurns": 60,
+      "description": "LX Authority Developer 3: implements only task files assigned to developer-3. Invoked only by the TAC orchestrator."
+    },
+    {
+      "id": "developer-4",
+      "authority": "authority",
+      "title": "Software Developer 4",
+      "prefix": "DEV4",
+      "model": "inherit",
+      "access": "developer-4",
+      "maxTurns": 60,
+      "description": "LX Authority Developer 4: implements only task files assigned to developer-4. Invoked only by the TAC orchestrator."
     },
     {
       "id": "qa-engineer",
@@ -135,9 +165,21 @@
       "tools": "Read, Grep, Glob, Bash, Write",
       "guard": "records"
     },
-    "developer": {
+    "developer-1": {
       "tools": "Read, Grep, Glob, Bash, Edit, Write",
-      "guard": "developer"
+      "guard": "developer-1"
+    },
+    "developer-2": {
+      "tools": "Read, Grep, Glob, Bash, Edit, Write",
+      "guard": "developer-2"
+    },
+    "developer-3": {
+      "tools": "Read, Grep, Glob, Bash, Edit, Write",
+      "guard": "developer-3"
+    },
+    "developer-4": {
+      "tools": "Read, Grep, Glob, Bash, Edit, Write",
+      "guard": "developer-4"
     }
   }
 }

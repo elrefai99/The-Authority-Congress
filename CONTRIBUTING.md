@@ -23,7 +23,7 @@ Keep platform-independent behavior in `core/`. Put host-specific behavior in its
 
 ## Requirements
 
-- Node.js 18 or newer
+- Node.js 20 or newer, including Node.js 26, or Bun
 - No third-party dependencies; justify any addition
 
 ## Development
@@ -31,6 +31,13 @@ Keep platform-independent behavior in `core/`. Put host-specific behavior in its
 ```sh
 npm run build
 npm test
+```
+
+With Bun:
+
+```sh
+bun run build:bun
+bun run test:bun
 ```
 
 Single target: `npm run build:codex`, `build:claude`, `build:antigravity`, `build:cursor`.

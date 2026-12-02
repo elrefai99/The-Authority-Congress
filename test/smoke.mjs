@@ -44,12 +44,17 @@ const listFiles = (directory, base = directory) =>
 
 assert.equal(roles.filter((role) => role.authority === 'congress').length, 5);
 assert.equal(roles.filter((role) => role.authority === 'shoura').length, 4);
-assert.equal(roles.filter((role) => role.authority === 'authority').length, 3);
-assert.equal(roles.filter((role) => role.id === 'developer').length, 1);
-assert.equal(governance.tiers.simple.congressThreshold, 1);
-assert.equal(governance.tiers.simple.shouraThreshold, 1);
-assert.equal(governance.tiers.complex.congressThreshold, 3);
-assert.equal(governance.tiers.complex.shouraThreshold, 3);
+assert.equal(roles.filter((role) => role.authority === 'authority').length, 6);
+assert.deepEqual(roles.filter((role) => /^developer-[1-4]$/.test(role.id)).map((role) => role.id).sort(), ['developer-1', 'developer-2', 'developer-3', 'developer-4']);
+assert.equal(roles.filter((role) => role.authority === 'authority' && role.id === 'authority-manager').length, 1);
+assert.equal(roles.filter((role) => role.authority === 'authority' && role.id === 'qa-engineer').length, 1);
+assert.deepEqual(Object.values(governance.tiers).map((tier) => tier.developers), [4, 4, 4]);
+for (const tier of Object.values(governance.tiers)) {
+  assert.equal(tier.congress.length, 5);
+  assert.equal(tier.congressThreshold, 3);
+  assert.equal(tier.shoura.length, 4);
+  assert.equal(tier.shouraThreshold, 4);
+}
 
 for (const role of roles) exists(path.join(root, 'core', 'roles', `${role.id}.md`));
 
@@ -79,6 +84,7 @@ for (const target of targets) {
     'references/state-machine.md',
     'scripts/lx.mjs',
     'scripts/guard.mjs',
+    'scripts/compliance.mjs',
   ])
     exists(path.join(pluginRoot, file));
   assert.deepEqual(readJson(path.join(pluginRoot, 'references/adapter-capabilities.json')), capabilities);
@@ -115,7 +121,7 @@ const codexSkill = fs.readFileSync(path.join(root, 'adapters', 'codex', 'skills'
 assert.match(codexSkill, /Keep standalone audits, reviews, analysis, and advice in chat without project files/);
 assert.match(codexSkill, /replies exactly `start`/i);
 assert.match(codexSkill, /run `scripts\/lx\.mjs snapshot <ID> --next <STATE>`/);
-assert.match(codexSkill, /Congress members ask exactly two distinct, task-specific, challenging questions each/);
+assert.match(codexSkill, /Congress members ask exactly three distinct, task-specific, challenging questions each/);
 assert.match(codexSkill, /challenge the evidence, failure paths, and strongest alternative/);
 assert.match(codexSkill, /Never share reports before asking the President/);
 assert.match(codexSkill, /Any stage may ask relevant questions/);
@@ -130,7 +136,7 @@ const claudeSkill = fs.readFileSync(path.join(root, 'adapters', 'claude-code', '
 assert.doesNotMatch(claudeSkill, /init --check|init --yes/);
 assert.match(claudeSkill, /replies exactly `start`/i);
 assert.match(claudeSkill, /run `scripts\/lx\.mjs snapshot <ID> --next <STATE>`/);
-assert.match(claudeSkill, /Each Congress member asks exactly two distinct, task-specific, challenging questions/);
+assert.match(claudeSkill, /Each Congress member asks exactly three distinct, task-specific, challenging questions/);
 assert.match(claudeSkill, /test alternatives and failure paths/);
 assert.match(claudeSkill, /Never share reports before asking the President/);
 assert.match(claudeSkill, /Any stage may ask questions/);
@@ -150,7 +156,7 @@ const assertDispatchTrace = (content, label) => {
 assertDispatchTrace(codexSkill, 'Codex source skill');
 assertDispatchTrace(claudeSkill, 'Claude source skill');
 const dispatch = fs.readFileSync(path.join(root, 'core', 'workflow', 'dispatch-protocol.md'), 'utf8');
-assert.match(dispatch, /exactly two distinct, task-specific, challenging questions/);
+assert.match(dispatch, /exactly three distinct, task-specific, challenging questions/);
 assert.match(dispatch, /strongest alternative/);
 assert.match(dispatch, /waits for the President's answers/);
 assertDispatchTrace(dispatch, 'dispatch protocol');

@@ -4,8 +4,10 @@
 Initial deliberation / Revision after Shoura review {{N}}.
 
 ## Questions and President's answers
-| Agent | Question 1 | Question 2 | President's answers |
-|---|---|---|---|
+| Agent | Question ID | Question | Reason | Requirement affected | President's answer/status |
+|---|---|---|---|---|---|
+
+Exactly three questions are required per Congress member. Each question has a unique ID and round ID. Only the President may record an answer through the interactive runtime console.
 
 ## Agent discussion
 Record cross-review, disagreements, and resolutions before the vote.
