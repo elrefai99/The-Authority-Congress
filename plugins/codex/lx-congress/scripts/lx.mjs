@@ -820,10 +820,10 @@ function questionTokens(value) {
   );
 }
 function checkQuestions(text, context) {
-  const questions = [...text.matchAll(/^QUESTION\s+[12]:\s*(.+[?؟])\s*$/gim)].map((match) => match[1].trim());
+  const questions = [...text.matchAll(/^QUESTION\s+[123]:\s*(.+[?؟])\s*$/gim)].map((match) => match[1].trim());
   const numbered = [...text.matchAll(/^QUESTION\s+\d+:/gim)];
   const problems = [];
-  if (questions.length !== 2 || numbered.length !== 2) return ['expected exactly QUESTION 1 and QUESTION 2'];
+  if (questions.length !== 3 || numbered.length !== 3) return ['expected exactly QUESTION 1, QUESTION 2, and QUESTION 3'];
   const tokens = questions.map(questionTokens);
   if (tokens.some((set) => set.size < 5)) problems.push('question is too shallow or generic');
   if (questions.some((question) => (question.match(/[?؟]/g) || []).length !== 1))
@@ -835,9 +835,13 @@ function checkQuestions(text, context) {
   const challenge = /\b(?:assumption|alternative|trade.?off|risk|failure|fail|rollback|recover|prove|evidence|measure|impact|boundary|limit|under what|if)\b|(?:افتراض|بديل|مخاطر|خطر|فشل|تراجع|استعادة|دليل|قياس|أثر|حدود|إذا|تحت أي)/iu;
   if (questions.some((question) => !challenge.test(question)))
     problems.push('question does not challenge an assumption, risk, trade-off, or failure path');
-  const overlap =
-    [...tokens[0]].filter((word) => tokens[1].has(word)).length / Math.max(1, Math.min(tokens[0].size, tokens[1].size));
-  if (overlap >= 0.6) problems.push('questions overlap substantially');
+  for (let left = 0; left < tokens.length; left++) {
+    for (let right = left + 1; right < tokens.length; right++) {
+      const overlap = [...tokens[left]].filter((word) => tokens[right].has(word)).length /
+        Math.max(1, Math.min(tokens[left].size, tokens[right].size));
+      if (overlap >= 0.6) problems.push('questions overlap substantially');
+    }
+  }
   if (questions.some((question) => /^(?:what do you think|any thoughts|any concerns|is this okay|do you agree)\??$/i.test(question)))
     problems.push('question is generic');
   const contextTokens = questionTokens(context);
@@ -1203,6 +1207,11 @@ commands.override = ({ flags, pos }) => {
     if (!flags[k] || flags[k] === true) die(`--${k} is required`);
   const to = String(flags.to);
   if (!ALL_STATES.includes(to)) die(`unknown state ${to}`);
+  const securityObjections = (st.objections || []).filter(
+    (item) => item.type === 'security' && item.status === 'OPEN'
+  );
+  if (securityObjections.length)
+    die(`Presidential override is blocked by open security objections: ${securityObjections.map((item) => item.id).join(', ')}`);
   confirmConsolePhrase(`PRESIDENT OVERRIDE ${id} ${st.state} ${to} ${flags.stage} ${flags.instruction}`, 'Presidential override');
   const now = isoNow();
   const n = (st.counters.overrides || 0) + 1;

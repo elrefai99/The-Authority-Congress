@@ -49,7 +49,7 @@ assert.equal(roles.filter((role) => role.id === 'developer').length, 1);
 assert.equal(governance.tiers.simple.congressThreshold, 1);
 assert.equal(governance.tiers.simple.shouraThreshold, 1);
 assert.equal(governance.tiers.complex.congressThreshold, 3);
-assert.equal(governance.tiers.complex.shouraThreshold, 3);
+assert.equal(governance.tiers.complex.shouraThreshold, 4);
 
 for (const role of roles) exists(path.join(root, 'core', 'roles', `${role.id}.md`));
 
@@ -115,7 +115,7 @@ const codexSkill = fs.readFileSync(path.join(root, 'adapters', 'codex', 'skills'
 assert.match(codexSkill, /Keep standalone audits, reviews, analysis, and advice in chat without project files/);
 assert.match(codexSkill, /replies exactly `start`/i);
 assert.match(codexSkill, /run `scripts\/lx\.mjs snapshot <ID> --next <STATE>`/);
-assert.match(codexSkill, /Congress members ask exactly two distinct, task-specific, challenging questions each/);
+assert.match(codexSkill, /Congress members ask exactly three distinct, task-specific, challenging questions each/);
 assert.match(codexSkill, /challenge the evidence, failure paths, and strongest alternative/);
 assert.match(codexSkill, /Never share reports before asking the President/);
 assert.match(codexSkill, /Any stage may ask relevant questions/);
@@ -130,7 +130,7 @@ const claudeSkill = fs.readFileSync(path.join(root, 'adapters', 'claude-code', '
 assert.doesNotMatch(claudeSkill, /init --check|init --yes/);
 assert.match(claudeSkill, /replies exactly `start`/i);
 assert.match(claudeSkill, /run `scripts\/lx\.mjs snapshot <ID> --next <STATE>`/);
-assert.match(claudeSkill, /Each Congress member asks exactly two distinct, task-specific, challenging questions/);
+assert.match(claudeSkill, /Each Congress member asks exactly three distinct, task-specific, challenging questions/);
 assert.match(claudeSkill, /test alternatives and failure paths/);
 assert.match(claudeSkill, /Never share reports before asking the President/);
 assert.match(claudeSkill, /Any stage may ask questions/);
@@ -150,7 +150,7 @@ const assertDispatchTrace = (content, label) => {
 assertDispatchTrace(codexSkill, 'Codex source skill');
 assertDispatchTrace(claudeSkill, 'Claude source skill');
 const dispatch = fs.readFileSync(path.join(root, 'core', 'workflow', 'dispatch-protocol.md'), 'utf8');
-assert.match(dispatch, /exactly two distinct, task-specific, challenging questions/);
+assert.match(dispatch, /exactly three distinct, task-specific, challenging questions/);
 assert.match(dispatch, /strongest alternative/);
 assert.match(dispatch, /waits for the President's answers/);
 assertDispatchTrace(dispatch, 'dispatch protocol');
