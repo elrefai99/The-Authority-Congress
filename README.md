@@ -58,7 +58,7 @@ $tac-authority Advise on implementation sequencing and ownership.
 $tac-veto Record my explicit decision to override proposal <ID> at <stage> because <reason>.
 ```
 
-`$tac-veto` acts only on an explicit Presidential instruction. In Claude Code, use the matching `/lx-congress:tac`, `/lx-congress:tac-congress`, `/lx-congress:tac-shoura`, `/lx-congress:tac-authority`, and `/lx-congress:tac-veto` skills. `$lx-congress` and `/lx-congress:run` remain compatibility aliases. In Antigravity and Curshor, invoke `/tac`, `/tac-congress`, `/tac-shoura`, `/tac-authority`, and `/tac-veto`.
+`$tac-veto` acts only on an explicit Presidential instruction. In Claude Code, use the matching `/lx-congress:tac`, `/lx-congress:tac-congress`, `/lx-congress:tac-shoura`, `/lx-congress:tac-authority`, and `/lx-congress:tac-veto` skills. `$lx-congress` and `/lx-congress:run` remain compatibility aliases. In Antigravity and Cursor, invoke `/tac`, `/tac-congress`, `/tac-shoura`, `/tac-authority`, and `/tac-veto`.
 
 ## How It Works
 
