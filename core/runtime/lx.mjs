@@ -371,7 +371,7 @@ function latestPlan(id, st) {
 function validCouncilAuthorization(st, council) {
   const approval = st.approvals?.[council];
   if (!approval || approval.proposalVersion !== st.version) return false;
-  if (council === 'shoura' && (approval.planPath !== st.planPath || st.planProposalVersion !== st.version)) return false;
+  if (council === 'shoura' && (approval.planPath !== st.planPath || st.planProposalVersion !== st.version || approval.planProposalVersion !== st.version)) return false;
   if (approval.status === 'APPROVED') {
     const vote = (st.voteRecords || []).find((item) => item.panel === council && item.roundId === approval.roundId && item.proposalVersion === st.version && item.governanceVersion === GOVERNANCE_VERSION);
     return vote?.result === 'PASS' && (council !== 'shoura' || vote.approved === 4);
