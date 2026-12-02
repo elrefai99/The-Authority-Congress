@@ -845,11 +845,11 @@ function checkQuestions(text, context) {
   if (questions.some((question) => /^(?:what do you think|any thoughts|any concerns|is this okay|do you agree)\??$/i.test(question)))
     problems.push('question is generic');
   const contextTokens = questionTokens(context);
-  if (
-    contextTokens.size &&
-    questions.some((question) => [...questionTokens(question)].filter((word) => contextTokens.has(word)).length < 2)
-  )
-    problems.push('question has too few terms tied to task context');
+  if (contextTokens.size)
+    questions.forEach((question, index) => {
+      if ([...questionTokens(question)].filter((word) => contextTokens.has(word)).length < 2)
+        problems.push(`question ${index + 1} has too few terms tied to task context`);
+    });
   return problems;
 }
 const REASONING_SECTIONS = [

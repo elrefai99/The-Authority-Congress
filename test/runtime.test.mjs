@@ -148,7 +148,7 @@ test('question gate rejects generic, shallow, overlapping, and unrelated questio
 
   write(
     'questions/product-analyst.md',
-    'QUESTION 1: Which API migration checks prove account data remains consistent during concurrent updates and rollback?\nQUESTION 2: How will rollback restore account state if concurrent API migration writes fail?\nQUESTION 3: Which data-loss metric detects failed API migration?\n'
+    'QUESTION 1: Which API migration checks prove account data remains consistent during concurrent updates and rollback?\nQUESTION 2: How will rollback restore account state if concurrent API migration writes fail?\nQUESTION 3: What risk does account data metric detect after concurrent migration failure?\n'
   );
   result = run(
     'check',
@@ -171,7 +171,15 @@ test('question gate preserves Arabic text and separates distinct task questions'
   );
   fs.appendFileSync(
     path.join(temp, 'arabic/product-analyst.md'),
-    '\nQUESTION 3: \u0643\u064a\u0641 \u064a\u062b\u0628\u062a \u0627\u062e\u062a\u0628\u0627\u0631 \u0627\u0644\u062a\u0631\u0627\u062c\u0639 \u0627\u0633\u062a\u0639\u0627\u062f\u0629 \u0628\u064a\u0627\u0646\u0627\u062a \u0627\u0644\u062d\u0633\u0627\u0628 \u0628\u0639\u062f \u0641\u0634\u0644 \u0627\u0644\u062a\u0631\u062d\u064a\u0644\u061f\n'
+    '\nQUESTION 3: \u0643\u064a\u0641 \u064a\u062b\u0628\u062a \u0627\u062e\u062a\u0628\u0627\u0631 \u0627\u0644\u062a\u0631\u0627\u062c\u0639 \u0627\u0633\u062a\u0639\u0627\u062f\u0629 \u0627\u0644\u0628\u064a\u0627\u0646\u0627\u062a \u0627\u0644\u062d\u0633\u0627\u0628 \u0628\u0639\u062f \u0641\u0634\u0644 \u0627\u0644\u062a\u0631\u062d\u064a\u0644\u061f\n'
+  );
+  write(
+    'arabic/idea.md',
+    '\u064a\u062c\u0628 \u0623\u0646 \u064a\u062d\u0645\u064a \u062a\u0631\u062d\u064a\u0644 \u0627\u0644\u062d\u0633\u0627\u0628\u0627\u062a \u0627\u0644\u0645\u062a\u0632\u0627\u0645\u0646 \u0627\u0644\u0628\u064a\u0627\u0646\u0627\u062a \u0648\u0623\u0646 \u064a\u062f\u0639\u0645 \u0627\u0644\u062a\u0631\u0627\u062c\u0639 \u0628\u0639\u062f \u0627\u0644\u0641\u0634\u0644.'
+  );
+  write(
+    'arabic/product-analyst.md',
+    'QUESTION 1: \u0643\u064a\u0641 \u064a\u0643\u0634\u0641 \u0627\u062e\u062a\u0628\u0627\u0631 \u062a\u0631\u062d\u064a\u0644 \u0627\u0644\u062d\u0633\u0627\u0628\u0627\u062a \u0627\u0644\u0645\u062a\u0632\u0627\u0645\u0646 \u0641\u0642\u062f\u0627\u0646 \u0627\u0644\u0628\u064a\u0627\u0646\u0627\u062a \u0639\u0646\u062f \u0641\u0634\u0644 \u0627\u0644\u062a\u0631\u0627\u062c\u0639\u061f\nQUESTION 2: \u0645\u0627 \u0627\u0644\u0645\u062e\u0627\u0637\u0631 \u0627\u0644\u062a\u064a \u062a\u0645\u0646\u0639 \u0627\u0633\u062a\u0639\u0627\u062f\u0629 \u0627\u0644\u0628\u064a\u0627\u0646\u0627\u062a \u0648\u0627\u0644\u062d\u0633\u0627\u0628\u0627\u062a \u0628\u0639\u062f \u0641\u0634\u0644 \u0627\u0644\u062a\u0631\u062d\u064a\u0644 \u0627\u0644\u0645\u062a\u0632\u0627\u0645\u0646\u061f\nQUESTION 3: \u0643\u064a\u0641 \u064a\u062b\u0628\u062a \u0627\u062e\u062a\u0628\u0627\u0631 \u0627\u0644\u062a\u0631\u0627\u062c\u0639 \u0627\u0633\u062a\u0639\u0627\u062f\u0629 \u0627\u0644\u0628\u064a\u0627\u0646\u0627\u062a \u0627\u0644\u062d\u0633\u0627\u0628 \u0628\u0639\u062f \u0641\u0634\u0644 \u0627\u0644\u062a\u0631\u062d\u064a\u0644\u061f\n'
   );
   const result = run('check', '--dir', 'arabic', '--expect', 'product-analyst', '--questions', '--context-file', 'arabic/idea.md');
   assertRun(result, 0, 'valid Arabic questions failed');
