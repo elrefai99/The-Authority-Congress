@@ -61,7 +61,7 @@ export function build({ coreDir, adapterDir, outDir, version }) {
   );
   for (const name of fs.readdirSync(path.join(coreDir, 'templates')))
     fs.copyFileSync(path.join(coreDir, 'templates', name), path.join(pluginRoot, 'templates', name));
-  for (const name of ['lx.mjs', 'guard.mjs'])
+  for (const name of ['lx.mjs', 'guard.mjs', 'compliance.mjs'])
     fs.copyFileSync(path.join(coreDir, 'runtime', name), path.join(pluginRoot, 'scripts', name));
   const contract = fs.readFileSync(path.join(coreDir, 'shared', 'output-contract.md'), 'utf8').trim();
   for (const role of roles.roles) {

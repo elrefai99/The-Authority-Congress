@@ -7,6 +7,7 @@ import path from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { evaluateCompliance } from './compliance.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 const SELF_DIR = path.dirname(SELF);
@@ -112,6 +113,8 @@ for (const [name, tier] of Object.entries(TIERS))
     if (!Array.isArray(tier[panel]) || !Number.isInteger(tier[`${panel}Threshold`]) || tier[`${panel}Threshold`] < 1 || tier[`${panel}Threshold`] > tier[panel].length)
       die(`bundled governance tier ${name} has invalid ${panel} policy`);
 for (const [name, tier] of Object.entries(TIERS)) {
+  if (tier.congress.length !== 5 || tier.shoura.length !== 4)
+    die(`bundled governance tier ${name} must include exactly five Congress and four Shoura members`);
   if (new Set(tier.congress).size !== tier.congress.length || new Set(tier.shoura).size !== tier.shoura.length)
     die(`bundled governance tier ${name} has duplicate council members`);
   if (!Number.isInteger(tier.developers) || tier.developers < 1 || tier.developers > 4)
@@ -120,9 +123,10 @@ for (const [name, tier] of Object.entries(TIERS)) {
 const CONGRESS = [...new Set(Object.values(TIERS).flatMap((tier) => tier.congress))];
 const SHOURA = [...new Set(Object.values(TIERS).flatMap((tier) => tier.shoura))];
 const VOTES = {
-  congress: ['APPROVE', 'REJECT'],
-  shoura: ['APPROVE', 'REQUEST_REVISION', 'REJECT'],
+  congress: ['APPROVE', 'REJECT', 'ABSTAIN', 'UNANSWERED', 'FAILED_TO_RUN'],
+  shoura: ['APPROVE', 'REQUEST_REVISION', 'REJECT', 'ABSTAIN', 'UNANSWERED', 'FAILED_TO_RUN'],
 };
+const EVIDENCE_CLASSIFICATIONS = ['VERIFIED_FACT', 'UNVERIFIED_ASSUMPTION', 'TECHNICAL_OPINION', 'RECOMMENDATION', 'RISK'];
 const GOVERNANCE_VERSION = GOVERNANCE.version;
 
 const TRANSITIONS = {
@@ -134,12 +138,14 @@ const TRANSITIONS = {
   SHOURA_VOTING: ['SHOURA_APPROVED', 'SHOURA_RETURNED', 'SHOURA_REJECTED', 'SHOURA_REVIEW'],
   SHOURA_RETURNED: ['REVISION_REQUIRED'],
   SHOURA_REJECTED: [],
+  POSTPONED_SECURITY: ['CONGRESS_DELIBERATION'],
   REVISION_REQUIRED: ['CONGRESS_DELIBERATION'],
   SHOURA_APPROVED: ['AUTHORITY'],
   AUTHORITY: ['QA_VALIDATION'],
   QA_VALIDATION: ['AUTHORITY_REVIEW', 'QA_FAILED'],
   QA_FAILED: ['AUTHORITY'],
-  AUTHORITY_REVIEW: ['PRESIDENT_ACCEPTANCE', 'AUTHORITY'],
+  AUTHORITY_REVIEW: ['IMPLEMENTATION_REVIEW', 'AUTHORITY'],
+  IMPLEMENTATION_REVIEW: ['PRESIDENT_ACCEPTANCE'],
   PRESIDENT_ACCEPTANCE: ['COMPLETED', 'PRESIDENT_REJECTED', 'AUTHORITY', 'QA_VALIDATION'],
   PRESIDENT_REJECTED: ['EXECUTION_CANCELLED'],
   PRESIDENTIAL_OVERRIDE: [],
@@ -155,6 +161,9 @@ function propDir(id) {
   const d = path.join(PROPOSALS, id);
   if (!fs.existsSync(d)) die(`proposal ${id} not found under ${PROPOSALS}`);
   return d;
+}
+function proposalFile(id, version) {
+  return path.join(propDir(id), 'report', `proposal-v${version}.md`);
 }
 function withinPath(child, parent) {
   const relative = path.relative(parent, child);
@@ -219,7 +228,7 @@ function checkEvidence(claim, reference, quote, proposalId) {
   const quoteTokens = tokens(excerpt);
   const overlap = claimTokens.filter((token) => quoteTokens.has(token)).length;
   const relevance = claimTokens.length ? overlap / claimTokens.length : 0;
-  const polarity = (value) => /(?:\b(?:not|never|no|without|cannot|can't|doesn't|isn't|aren't|failed|fails|fail|false|rejects?)\b|لا|ليس|ليست|لم|لن|غير|بدون|يفشل|فشل|ترفض|يرفض)/iu.test(value);
+  const polarity = (value) => /(?:\b(?:not|never|no|without|cannot|can't|doesn't|isn't|aren't|failed|fails|fail|false|rejects?)\b|\u0644\u0627|\u0644\u064A\u0633\u062A?|\u0644\u0645|\u0644\u0646|\u063A\u064A\u0631|\u0628\u062F\u0648\u0646|\u064A\u0641\u0634\u0644|\u0641\u0634\u0644|\u062A\u0631\u0641\u0636|\u064A\u0631\u0641\u0636)/iu.test(value);
   const contradiction = relevance >= 0.4 && polarity(claim) !== polarity(excerpt);
   if (contradiction) return { status: 'CONTRADICTED', file: source.file, relevance: 'LEXICAL_HEURISTIC', overlap };
   if (overlap < 2 || relevance < 0.4)
@@ -251,6 +260,14 @@ function readState(id) {
   st.objections ||= [];
   st.executionRecords ||= [];
   st.voteRecords ||= [];
+  st.revision ||= 0;
+  st.rounds ||= [];
+  st.questions ||= [];
+  st.analyses ||= [];
+  st.approvals ||= {};
+  st.obligations ||= [];
+  st.gateRecords ||= [];
+  st.consultations ||= [];
   return st;
 }
 function validExecutionRecord(id, stored) {
@@ -268,18 +285,83 @@ function validExecutionRecord(id, stored) {
 }
 function writeState(id, st) {
   const f = path.join(propDir(id), 'state.json');
-  st.updatedAt = isoNow().iso;
-  fs.writeFileSync(f + '.tmp', JSON.stringify(st, null, 2) + '\n');
-  fs.renameSync(f + '.tmp', f);
+  const lock = `${f}.lock`;
+  let lockFd;
+  try {
+    lockFd = fs.openSync(lock, 'wx');
+  } catch (error) {
+    if (error.code === 'EEXIST') die(`concurrent state update blocked for ${id}; retry after the active update finishes`);
+    throw error;
+  }
+  try {
+    const current = JSON.parse(fs.readFileSync(f, 'utf8'));
+    if ((current.revision || 0) !== (st.revision || 0))
+      die(`stale state update blocked for ${id}; reload the current workflow state`);
+    st.revision = (current.revision || 0) + 1;
+    st.updatedAt = isoNow().iso;
+    const temp = `${f}.${process.pid}.tmp`;
+    fs.writeFileSync(temp, JSON.stringify(st, null, 2) + '\n');
+    fs.renameSync(temp, f);
+  } finally {
+    if (lockFd !== undefined) fs.closeSync(lockFd);
+    fs.rmSync(lock, { force: true });
+  }
 }
 function appendHistory(id, actor, event) {
   const f = path.join(propDir(id), 'history.md');
   fs.appendFileSync(f, `- ${isoNow().iso} | ${actor} | ${event}\n`);
 }
+function latestRound(st, kind) {
+  return [...(st.rounds || [])].reverse().find((item) => item.kind === kind) || null;
+}
+function latestPlan(id, st) {
+  if (st.planProposalVersion !== st.version) return null;
+  const plans = fs.existsSync(path.join(propDir(id), 'plan'))
+    ? fs.readdirSync(path.join(propDir(id), 'plan')).filter((name) => /^plan-\d+\.md$/.test(name)).sort()
+    : [];
+  const name = plans.at(-1);
+  return name ? path.join(propDir(id), 'plan', name) : null;
+}
+function complianceCheck(id, st, action, { finalVoteRequired = false } = {}) {
+  const congressRound = latestRound(st, 'congress');
+  const shouraRound = latestRound(st, 'shoura');
+  const votePanel = action === 'SHOURA_VOTE' ? 'shoura' : 'congress';
+  const voteRound = votePanel === 'shoura' ? shouraRound : congressRound;
+  const latestVote = [...(st.voteRecords || [])].reverse().find(
+    (item) => item.panel === votePanel && item.roundId === voteRound?.id
+  );
+  const planFile = latestPlan(id, st);
+  const result = evaluateCompliance(action, {
+    state: st,
+    panel: st.panels,
+    round: {
+      ...(voteRound || {}),
+      questions: (st.questions || []).filter((item) => item.roundId === congressRound?.id),
+      analyses: (st.analyses || []).filter((item) => item.roundId === congressRound?.id),
+      latestVote,
+    },
+    artifacts: {
+      proposalExists: st.version > 0 && fs.existsSync(proposalFile(id, st.version)),
+      planExists: Boolean(planFile),
+      planApproved: st.approvals?.shoura?.proposalVersion === st.version && st.approvals.shoura.planPath === st.planPath && st.planProposalVersion === st.version && ['APPROVED', 'PRESIDENT_OVERRIDE'].includes(st.approvals.shoura.status),
+      finalVoteRequired,
+      latestVote,
+      historyExists: fs.existsSync(path.join(propDir(id), 'history.md')),
+      shouraReviewExists: Boolean(st.implementationReview?.status === 'VERIFIED' && st.implementationReview.proposalVersion === st.version),
+      acceptanceCriteriaComplete: Boolean(st.qaRecords?.some((item) => item.proposalVersion === st.version && item.result === 'PASS')),
+    },
+  });
+  st.gateRecords ||= [];
+  st.gateRecords.push(result);
+  writeState(id, st);
+  appendHistory(id, 'compliance-gate', `${action}: ${result.status}${result.failures.length ? ` (${result.failures.map((item) => item.ruleId).join(', ')})` : ''}`);
+  return result;
+}
 function stateGroup(state) {
   if (state.startsWith('CONGRESS')) return 'Congress';
   if (state.startsWith('SHOURA') || state === 'REVISION_REQUIRED') return 'Shoura';
   if (['AUTHORITY', 'QA_VALIDATION', 'QA_FAILED', 'AUTHORITY_REVIEW'].includes(state)) return 'Authority';
+  if (state === 'IMPLEMENTATION_REVIEW') return 'Shoura';
   return 'President';
 }
 function collectMarkdown(dir) {
@@ -313,7 +395,7 @@ function writeStateRecord(id, st, ended, next) {
   );
   const docs = collectMarkdown(propDir(id));
   const originalRequest = docs.find((doc) => /(^|\/)idea\.md$/.test(doc.name));
-  const plan = docs.filter((doc) => /(^|\/)proposal-v\d+\.md$/.test(doc.name));
+  const plan = docs.filter((doc) => /(^|\/)(proposal-v\d+\.md|plan-\d+\.md)$/.test(doc.name));
   const agentDocs = docs.filter((doc) => /\/(congress|shoura|revisions|authority|dispatches)\//.test(`/${doc.name}`));
   const voteRecord = JSON.stringify(st.voteRecords || [], null, 2);
   const section = (title, items) =>
@@ -406,7 +488,7 @@ commands.new = ({ pos, flags }) => {
     .filter(Number.isFinite);
   const id = `LX-${year}-${pad((existing.length ? Math.max(...existing) : 0) + 1, 3)}`;
   const dir = path.join(PROPOSALS, id);
-  for (const sub of ['congress', 'shoura', 'revisions', 'authority', 'presidential'])
+    for (const sub of ['congress', 'shoura', 'revisions', 'authority', 'presidential', 'plan', 'consultations', 'report'])
     fs.mkdirSync(path.join(dir, sub), { recursive: true });
   const now = isoNow();
   const st = {
@@ -417,6 +499,7 @@ commands.new = ({ pos, flags }) => {
     tier,
     governanceVersion: GOVERNANCE_VERSION,
     state: 'DRAFT',
+    revision: 0,
     version: 0,
     counters: { congress: 0, shoura: 0, revision: 0, progress: 0, overrides: 0 },
     panels: { congress, shoura, developers },
@@ -426,6 +509,13 @@ commands.new = ({ pos, flags }) => {
     voteRecords: [],
     objections: [],
     executionRecords: [],
+    rounds: [],
+    questions: [],
+    analyses: [],
+    approvals: {},
+    obligations: [],
+    gateRecords: [],
+    consultations: [],
     createdAt: now.iso,
     updatedAt: now.iso,
     timezone: now.tz,
@@ -449,7 +539,7 @@ commands.state = ({ pos, flags }) => {
   const from = st.state;
   if (TERMINAL.has(from)) die(`${id} is ${from}; no further transitions`);
   if (['CONGRESS_VOTING', 'SHOURA_REVIEW', 'SHOURA_VOTING', 'AUTHORITY'].includes(to)) {
-    const proposal = path.join(propDir(id), `proposal-v${st.version}.md`);
+    const proposal = proposalFile(id, st.version);
     if (!st.version || !fs.existsSync(proposal)) die(`${to} requires a current proposal version`);
   }
   if (to === 'CONGRESS_VOTING' && !st.counters.congress)
@@ -506,6 +596,19 @@ commands.state = ({ pos, flags }) => {
     if (result !== (to === 'AUTHORITY_REVIEW' ? 'PASS' : 'FAIL'))
       die(`QA transition requires a recorded ${to === 'QA_FAILED' ? 'FAIL' : 'PASS'} result`);
   }
+  if (from === 'IMPLEMENTATION_REVIEW' && to === 'PRESIDENT_ACCEPTANCE' && !st.implementationReview)
+    die('President acceptance requires a recorded independent Shoura implementation review');
+  const gateAction = to === 'CONGRESS_VOTING'
+    ? 'CONGRESS_VOTE'
+    : ['SHOURA_VOTING', 'SHOURA_APPROVED'].includes(to)
+      ? 'SHOURA_VOTE'
+      : to === 'AUTHORITY'
+        ? 'EXECUTION'
+        : to === 'COMPLETED'
+          ? 'FINAL_CLOSURE'
+          : 'TRANSITION';
+  const gate = complianceCheck(id, st, gateAction, { finalVoteRequired: to === 'SHOURA_APPROVED' });
+  if (gate.status !== 'PASS') die(JSON.stringify(gate));
   if (from === 'PRESIDENT_ACCEPTANCE' && to === 'COMPLETED')
     confirmConsolePhrase(`PRESIDENT ACCEPTS DELIVERY ${id}`, 'Final delivery acceptance');
   if (from === 'PRESIDENT_ACCEPTANCE' && to === 'PRESIDENT_REJECTED')
@@ -522,6 +625,11 @@ commands.state = ({ pos, flags }) => {
       `illegal transition ${from} -> ${to}. Allowed: ${[...(TRANSITIONS[from] || []), 'EXECUTION_PAUSED', 'EXECUTION_CANCELLED'].join(', ')}. Use "override" only on explicit Presidential instruction.`
     );
   st.state = to;
+  if (from === 'POSTPONED_SECURITY' && to === 'CONGRESS_DELIBERATION') {
+    const reassessment = latestRound(st, 'congress');
+    if (reassessment?.status === 'REASSESSMENT_PENDING') reassessment.status = 'OPEN';
+    if (st.securityPostponement) st.securityPostponement.status = 'REASSESSMENT_IN_PROGRESS';
+  }
   if (from === 'EXECUTION_PAUSED') delete st.pausedFrom;
   const record =
     st.pendingSnapshot?.state === from
@@ -557,18 +665,130 @@ commands.round = ({ pos }) => {
     progress: ['authority', 'progress', null],
   };
   if (!map[kind]) die('usage: round <id> congress|shoura|revision|progress');
+  const requiredState = { congress: 'CONGRESS_DELIBERATION', shoura: 'SHOURA_REVIEW', revision: 'REVISION_REQUIRED', progress: 'AUTHORITY' }[kind];
+  if (st.state !== requiredState) die(`${kind} round can only open during ${requiredState}`);
   const [folder, prefix, subs] = map[kind];
+  const pendingRound = latestRound(st, kind);
+  if (pendingRound && pendingRound.status === 'REASSESSMENT_PENDING' && pendingRound.proposalVersion === st.version)
+    return out({ id: pendingRound.id, kind, number: pendingRound.number, workdir: pendingRound.workdir, reused: true });
   st.counters[kind] = (st.counters[kind] || 0) + 1;
   const n = pad(st.counters[kind]);
+  const roundId = `${id}-${kind.toUpperCase()}-${n}`;
   let workdir = null;
   if (subs !== null) {
     workdir = path.join(dir, folder, `${prefix}-${n}`);
     fs.mkdirSync(workdir, { recursive: true });
     for (const s of subs) fs.mkdirSync(path.join(workdir, s), { recursive: true });
   }
+  st.rounds.push({
+    id: roundId,
+    kind,
+    number: st.counters[kind],
+    proposalVersion: st.version,
+    previousRoundId: st.rounds.at(-1)?.id || null,
+    status: 'OPEN',
+    createdAt: isoNow().iso,
+    workdir: workdir ? rel(workdir) : null,
+  });
   writeState(id, st);
   appendHistory(id, 'runtime', `${kind} round ${n} opened`);
-  out({ kind, number: st.counters[kind], workdir: workdir ? rel(workdir) : null });
+  out({ id: roundId, kind, number: st.counters[kind], workdir: workdir ? rel(workdir) : null });
+};
+
+commands.questions = ({ pos, flags }) => {
+  const [id, action, questionId] = pos;
+  const st = readState(id);
+  const round = latestRound(st, 'congress');
+  if (action === 'add') {
+    if (st.state !== 'CONGRESS_DELIBERATION' || !round) die('questions can only be added during an open Congress round');
+    const agentId = String(flags.agent || '');
+    if (!st.panels.congress.includes(agentId)) die(`unknown Congress member "${agentId}"`);
+    if (!flags['body-file']) die('--body-file is required');
+    const inputFile = path.resolve(ROOT, String(flags['body-file']));
+    if (!withinPath(inputFile, ROOT) || !fs.existsSync(inputFile)) die('--body-file must be an existing project file');
+    const body = fs.readFileSync(inputFile, 'utf8');
+    const contextFile = st.version ? proposalFile(id, st.version) : path.join(propDir(id), 'idea.md');
+    const context = fs.existsSync(contextFile) ? fs.readFileSync(contextFile, 'utf8') : st.title;
+    const problems = checkQuestions(body, context);
+    if (problems.length) die(`invalid questions for ${agentId}: ${problems.join('; ')}`);
+    const existing = st.questions.filter((item) => item.roundId === round.id && item.agentId === agentId);
+    if (existing.length) die(`${agentId} already submitted questions for ${round.id}`);
+    const specialtyPath = path.join(ROLE_PROMPTS, `${agentId}.md`);
+    const specialty = fs.existsSync(specialtyPath)
+      ? fs.readFileSync(specialtyPath, 'utf8').match(/^#\s+(.+)$/m)?.[1]?.trim() || agentId
+      : agentId;
+    const records = [];
+    for (let index = 1; index <= 3; index++) {
+      const question = body.match(new RegExp(`^QUESTION ${index}:\\s*(.+)$`, 'im'))?.[1]?.trim();
+      const reason = body.match(new RegExp(`^REASON ${index}:\\s*(.+)$`, 'im'))?.[1]?.trim();
+      const affects = body.match(new RegExp(`^AFFECTS ${index}:\\s*(.+)$`, 'im'))?.[1]?.trim();
+      if (!reason || !affects) die(`QUESTION ${index} requires REASON ${index} and AFFECTS ${index}`);
+      const normalized = question.toLocaleLowerCase().replace(/\s+/g, ' ').trim();
+      if (st.questions.some((item) => item.roundId === round.id && item.normalizedText === normalized))
+        die(`duplicate question in ${round.id}: ${question}`);
+      records.push({
+        id: `Q-${uuidV7()}`,
+        roundId: round.id,
+        agentId,
+        specialty,
+        text: question,
+        normalizedText: normalized,
+        reason,
+        affects,
+        directedTo: 'PRESIDENT',
+        answerStatus: 'PENDING',
+        answer: null,
+        createdAt: isoNow().iso,
+      });
+    }
+    st.questions.push(...records);
+    writeState(id, st);
+    appendHistory(id, agentId, `three questions recorded for ${round.id}`);
+    return out({ roundId: round.id, questions: records });
+  }
+  if (action === 'answer') {
+    const question = st.questions.find((item) => item.id === questionId);
+    if (!question) die(`question ${questionId} not found`);
+    if (question.answerStatus !== 'PENDING') die(`question ${questionId} already has a final answer status`);
+    const status = String(flags.status || 'ANSWERED').toUpperCase();
+    if (!['ANSWERED', 'UNANSWERED'].includes(status)) die('--status must be ANSWERED or UNANSWERED');
+    const answer = String(flags.text || '').trim();
+    if (status === 'ANSWERED' && answer.length < 2) die('--text is required for ANSWERED');
+    confirmConsolePhrase(`PRESIDENT ANSWERS ${id} ${questionId} ${status}`, 'President question response');
+    question.answerStatus = status;
+    question.answer = status === 'ANSWERED'
+      ? { questionId, text: answer, source: 'PRESIDENT', recordedAt: isoNow().iso }
+      : null;
+    writeState(id, st);
+    appendHistory(id, 'interactive-console-confirmation', `question ${questionId}: ${status}`);
+    return out(question);
+  }
+  if (action === 'list') return out({ roundId: round?.id || null, questions: st.questions });
+  die('usage: questions <id> add --agent <role> --body-file <file> | answer <question-id> --text <answer> [--status ANSWERED|UNANSWERED] | list');
+};
+
+commands.analysis = ({ pos, flags }) => {
+  const id = pos[0];
+  const st = readState(id);
+  const round = latestRound(st, 'congress');
+  if (st.state !== 'CONGRESS_DELIBERATION' || !round) die('analysis can only be recorded during an open Congress round');
+  const agentId = String(flags.agent || '');
+  if (!st.panels.congress.includes(agentId)) die(`unknown Congress member "${agentId}"`);
+  if (st.analyses.some((item) => item.roundId === round.id && item.agentId === agentId))
+    die(`${agentId} already submitted independent analysis for ${round.id}`);
+  if (!flags['body-file']) die('--body-file is required');
+  const inputFile = path.resolve(ROOT, String(flags['body-file']));
+  if (!withinPath(inputFile, ROOT) || !fs.existsSync(inputFile)) die('--body-file must be an existing project file');
+  const body = fs.readFileSync(inputFile, 'utf8');
+  if (body.trim().length < 100 || !body.includes('ASSUMPTIONS:') || !body.includes('EVIDENCE:') || !body.includes('RISKS:'))
+    die('analysis must include substantive ASSUMPTIONS, EVIDENCE, and RISKS');
+  const file = path.join(propDir(id), 'congress', `round-${pad(round.number)}`, 'analysis', `${agentId}.md`);
+  const record = { id: uuidV7(), roundId: round.id, agentId, proposalVersion: st.version, file: rel(file), createdAt: isoNow().iso };
+  writeNew(file, `# Independent analysis: ${agentId}\n\n- Round: ${round.id}\n- Proposal version: ${st.version}\n\n${body.trim()}\n`);
+  st.analyses.push(record);
+  writeState(id, st);
+  appendHistory(id, agentId, `independent analysis recorded for ${round.id}`);
+  out(record);
 };
 
 commands.objection = ({ pos, flags }) => {
@@ -604,6 +824,41 @@ commands.objection = ({ pos, flags }) => {
       createdAt: isoNow().iso,
     };
     st.objections.push(record);
+    if (type === 'security') {
+      record.remediation = String(flags.remediation || 'Independent security remediation and verification required.');
+      record.postponedRoundId = latestRound(st, 'shoura')?.id || null;
+      st.state = 'POSTPONED_SECURITY';
+      st.securityPostponement = {
+        objectionId: record.id,
+        originalRoundId: record.postponedRoundId,
+        reason: summary,
+        remediation: record.remediation,
+        status: 'POSTPONED_SECURITY',
+        createdAt: record.createdAt,
+      };
+      const number = (st.counters.congress || 0) + 1;
+      st.counters.congress = number;
+      const reassessmentId = `${id}-CONGRESS-${pad(number)}`;
+      const reassessmentDir = path.join(propDir(id), 'congress', `round-${pad(number)}`);
+      fs.mkdirSync(reassessmentDir, { recursive: true });
+      for (const child of ['analysis', 'challenge', 'revise', 'vote'])
+        fs.mkdirSync(path.join(reassessmentDir, child), { recursive: true });
+      record.reassessmentRoundId = reassessmentId;
+      st.securityPostponement.reassessmentRoundId = reassessmentId;
+      st.rounds.push({
+        id: reassessmentId,
+        kind: 'congress',
+        number,
+        proposalVersion: st.version,
+        previousRoundId: record.postponedRoundId,
+        status: 'REASSESSMENT_PENDING',
+        securityObjectionId: record.id,
+        createdAt: isoNow().iso,
+        workdir: rel(reassessmentDir),
+      });
+      const stateRecord = writeStateRecord(id, st, 'SHOURA_REVIEW', 'POSTPONED_SECURITY');
+      st.securityPostponement.stateRecord = stateRecord.file;
+    }
     writeState(id, st);
     appendHistory(id, 'runtime', `objection opened: ${record.id} (${type}/${severity})`);
     return out(record);
@@ -612,15 +867,27 @@ commands.objection = ({ pos, flags }) => {
     const record = st.objections.find((item) => item.id === objectionId && item.proposalVersion === st.version);
     if (!record) die(`objection ${objectionId} not found for current proposal version`);
     if (record.status !== 'OPEN') die(`objection ${objectionId} is not open`);
+    const verifiedBy = String(flags['verified-by'] || '');
+    if (!st.panels.shoura.includes(verifiedBy) || verifiedBy === record.by)
+      die('--verified-by must be a different Shoura member from the objection author');
+    const reassessment = latestRound(st, 'congress');
     if (!['CONGRESS_DELIBERATION', 'REVISION_REQUIRED'].includes(st.state))
-      die('Shoura objections can only be resolved during Congress revision');
+      die('objections can only be resolved during an authorized remediation review');
+    if (record.type === 'security' && reassessment?.id !== record.reassessmentRoundId)
+      die('security objection closure requires its fresh Congress reassessment round');
     const resolution = String(flags.resolution || '');
     if (resolution.trim().length < 20) die('--resolution must explain the change or evidence');
     if (!evidenceExists(flags.ref, id)) die('--ref must point to an existing resolution artifact or section');
     record.status = 'RESOLVED';
     record.resolution = resolution;
     record.resolutionEvidence = String(flags.ref);
+    record.verifiedBy = verifiedBy;
+    record.verificationStatus = 'VERIFIED';
     record.resolvedAt = isoNow().iso;
+    if (record.type === 'security' && st.securityPostponement?.objectionId === record.id) {
+      st.securityPostponement.status = 'REMEDIATION_VERIFIED';
+      st.securityPostponement.closedAt = record.resolvedAt;
+    }
     writeState(id, st);
     appendHistory(id, 'runtime', `objection resolved: ${record.id}`);
     return out(record);
@@ -738,18 +1005,27 @@ commands.report = async ({ pos, flags }) => {
     return path.join(dir, folder, name);
   };
   let file;
-  if (kind === 'idea') file = path.join(dir, 'idea.md');
+  if (kind === 'idea') file = path.join(dir, 'report', 'idea.md');
   else if (kind === 'proposal') {
     if (!['DRAFT', 'CONGRESS_DELIBERATION', 'REVISION_REQUIRED'].includes(st.state))
       die('proposal versions can only be created before voting or during revision');
     const previousVersion = st.version;
+    const required = ['Problem statement', 'Objective', 'Scope', 'Proposed solution', 'Functional requirements', 'Non-functional requirements', 'Security requirements', 'Constraints', 'Dependencies', 'Risks', 'Assumptions', 'Acceptance criteria', 'Expected results', 'Congress decisions', 'Voting record', 'Related round references', 'Outstanding obligations'];
+    const missing = required.filter((heading) => !new RegExp(`^#{1,6}\\s+.*${heading}`, 'im').test(body));
+    if (missing.length) die(`proposal is incomplete; missing: ${missing.join(', ')}`);
     st.version += 1;
+    st.proposalStatus = 'PENDING';
+    st.planStatus = 'PENDING';
+    st.planPath = null;
+    st.planProposalVersion = null;
+    st.approvals.congress = null;
+    st.approvals.shoura = null;
     st.objections = (st.objections || []).flatMap((objection) =>
       objection.proposalVersion === previousVersion && objection.status === 'OPEN'
         ? [objection, { ...objection, proposalVersion: st.version, carriedFromVersion: previousVersion }]
         : [objection]
     );
-    file = path.join(dir, `proposal-v${st.version}.md`);
+    file = proposalFile(id, st.version);
   } else if (kind === 'dispatch') {
     const agents = listOf(flags.agents);
     if (agents.length !== 1 || !flags.stage || flags.stage === true)
@@ -772,14 +1048,140 @@ commands.report = async ({ pos, flags }) => {
   } else if (kind === 'progress') {
     if (!st.counters.progress) die('run "round <id> progress" first');
     file = path.join(dir, 'authority', `progress-${N(st.counters.progress)}.md`);
-  } else if (kind === 'plan') file = singleton('authority', 'execution-plan');
+  } else if (kind === 'plan') {
+    if (st.state !== 'SHOURA_REVIEW' || !st.counters.shoura) die('Shoura plans can only be created during an open review round');
+    const planText = body;
+    const required = ['Objective', 'Scope', 'Functional requirements', 'Non-functional requirements', 'Security requirements', 'Task breakdown', 'Dependencies', 'Expected files', 'Implementation sequence', 'Risks', 'Tests', 'Acceptance criteria', 'Verification procedures', 'Rollback procedures', 'Stop conditions', 'Constraints', 'Outstanding obligations'];
+    const missing = required.filter((heading) => !new RegExp(`^#{1,6}\\s+${heading}`, 'im').test(planText));
+    if (missing.length) die(`Shoura execution plan is incomplete; missing: ${missing.join(', ')}`);
+    file = path.join(dir, 'plan', `plan-${N(st.counters.shoura)}.md`);
+  }
   else if (kind === 'qa') file = singleton('authority', 'qa-report');
   else if (kind === 'delivery') file = singleton('authority', 'delivery-report');
   else die(`unknown kind "${kind}"`);
   writeNew(file, header(st, kind, flags, rel(file)) + body.replace(/^\s*\n/, ''));
   if (kind === 'proposal') writeState(id, st);
+  if (kind === 'plan') {
+    st.planPath = rel(file);
+    st.planProposalVersion = st.version;
+    st.planStatus = 'PENDING';
+    writeState(id, st);
+  }
   appendHistory(id, 'runtime', `report written: ${rel(file)}`);
   out({ file: rel(file), version: st.version });
+};
+
+commands.review = ({ pos, flags }) => {
+  const id = pos[0];
+  const st = readState(id);
+  if (st.state !== 'IMPLEMENTATION_REVIEW') die('Shoura implementation review can only be recorded during IMPLEMENTATION_REVIEW');
+  if (!flags.dir) die('--dir must contain one independent report per Shoura member');
+  const sourceDir = path.resolve(ROOT, String(flags.dir));
+  if (!withinPath(sourceDir, propDir(id))) die('--dir must be inside the proposal record');
+  const proposal = fs.readFileSync(proposalFile(id, st.version), 'utf8');
+  const acceptance = proposal.match(/^##\s+Acceptance criteria\s*\n([\s\S]*?)(?=^##\s|\s*$)/im)?.[1] || '';
+  const criteria = acceptance.split(/\r?\n/).map((line) => line.match(/^\s*[-*]\s+(.+)$/)?.[1]?.trim()).filter(Boolean);
+  if (!criteria.length) die('approved Proposal must list acceptance criteria as bullets for final review');
+  const allowed = new Set(['IMPLEMENTED', 'PARTIALLY_IMPLEMENTED', 'NOT_IMPLEMENTED', 'FAILED_VERIFICATION', 'NOT_APPLICABLE']);
+  const reviewers = [];
+  const rows = [];
+  for (const agentId of st.panels.shoura) {
+    const source = path.join(sourceDir, `${agentId}.md`);
+    if (!fs.existsSync(source)) die(`missing independent Shoura implementation review: ${agentId}`);
+    const body = fs.readFileSync(source, 'utf8');
+    const agentRows = [...body.matchAll(/^\|\s*([^|]+?)\s*\|\s*(IMPLEMENTED|PARTIALLY_IMPLEMENTED|NOT_IMPLEMENTED|FAILED_VERIFICATION|NOT_APPLICABLE)\s*\|\s*([^|]+?)\s*\|\s*$/gim)];
+    const reported = new Map(agentRows.map(([, criterion, status, evidence]) => [criterion.trim(), { status: status.toUpperCase(), evidence: evidence.trim() }]));
+    const missing = criteria.filter((criterion) => !reported.has(criterion) || !allowed.has(reported.get(criterion).status) || reported.get(criterion).evidence.length < 5);
+    if (missing.length) die(`${agentId} review lacks a valid result and evidence for: ${missing.join('; ')}`);
+    reviewers.push({ agentId, report: rel(source), digest: createHash('sha256').update(body).digest('hex') });
+    for (const criterion of criteria) rows.push({ criterion, reviewer: agentId, ...reported.get(criterion) });
+  }
+  const file = path.join(propDir(id), 'shoura', `implementation-review-v${st.version}.md`);
+  const body = [
+    `# Independent Shoura implementation review: ${id}`,
+    '',
+    `- Proposal version: ${st.version}`,
+    `- Reviewers: ${reviewers.map((item) => item.agentId).join(', ')}`,
+    `- Execution history: ${rel(path.join(propDir(id), 'history.md'))}`,
+    '',
+    '## Acceptance criteria',
+    '',
+    '| Criterion | Reviewer | Status | Evidence |',
+    '|---|---|---|---|',
+    ...rows.map((item) => `| ${item.criterion} | ${item.reviewer} | ${item.status} | ${item.evidence} |`),
+    '',
+    '## Independent reports',
+    '',
+    ...reviewers.map((item) => `- ${item.agentId}: ${item.report} (SHA-256 ${item.digest})`),
+    '',
+    '## Outstanding risks',
+    '',
+    'Record every partial, missing, failed, or not applicable requirement and its evidence in the linked reviewer reports.',
+    '',
+  ].join('\n');
+  writeNew(file, body);
+  const allImplemented = rows.every((item) => ['IMPLEMENTED', 'NOT_APPLICABLE'].includes(item.status));
+  st.implementationReview = {
+    status: allImplemented ? 'VERIFIED' : 'PARTIALLY_IMPLEMENTED',
+    proposalVersion: st.version,
+    file: rel(file),
+    reviewers,
+    criteria: rows,
+    recordedAt: isoNow().iso,
+  };
+  writeState(id, st);
+  appendHistory(id, 'Shoura', `implementation review recorded: ${st.implementationReview.status}`);
+  out(st.implementationReview);
+};
+
+commands.consultation = ({ pos, flags }) => {
+  const id = pos[0];
+  const st = readState(id);
+  if (['COMPLETED', 'EXECUTION_CANCELLED'].includes(st.state)) die('consultations cannot be added after workflow closure');
+  for (const key of ['entity', 'purpose', 'questions', 'response', 'evidence', 'classification'])
+    if (!flags[key] || flags[key] === true) die(`--${key} is required`);
+  const validClassifications = ['VERIFIED_FACT', 'UNVERIFIED_ASSUMPTION', 'TECHNICAL_OPINION', 'RECOMMENDATION', 'RISK'];
+  const classification = String(flags.classification).toUpperCase();
+  if (!validClassifications.includes(classification)) die(`--classification must be ${validClassifications.join('|')}`);
+  const record = {
+    id: `CONS-${uuidV7()}`,
+    requestingPresident: 'PRESIDENT',
+    entity: String(flags.entity),
+    purpose: String(flags.purpose),
+    questions: String(flags.questions),
+    response: String(flags.response),
+    evidence: String(flags.evidence),
+    classification,
+    relatedRoundId: latestRound(st, 'congress')?.id || latestRound(st, 'shoura')?.id || null,
+    recordedAt: isoNow().iso,
+    votingRights: false,
+    executivePermissions: false,
+  };
+  const file = path.join(propDir(id), 'consultations', `${record.id}.md`);
+  const body = `# Independent consultation ${record.id}\n\n- Requesting President: ${record.requestingPresident}\n- Entity: ${record.entity}\n- Purpose: ${record.purpose}\n- Related round: ${record.relatedRoundId || 'none'}\n- Classification: ${record.classification}\n- Recorded at: ${record.recordedAt}\n- Voting rights: none\n- Executive permissions: none\n\n## Questions\n\n${record.questions}\n\n## Response\n\n${record.response}\n\n## Evidence\n\n${record.evidence}\n`;
+  writeNew(file, body);
+  record.file = rel(file);
+  st.consultations.push(record);
+  writeState(id, st);
+  appendHistory(id, 'President', `independent consultation recorded: ${record.id}`);
+  out(record);
+};
+
+commands.obligation = ({ pos, flags }) => {
+  const [id, obligationId] = pos;
+  const st = readState(id);
+  const item = st.obligations.find((entry) => entry.id === obligationId);
+  if (!item) die(`obligation ${obligationId} not found`);
+  if (item.status === 'COMPLETED') die(`obligation ${obligationId} is already complete`);
+  const evidence = String(flags.evidence || '');
+  if (!evidenceExists(evidence, id)) die('--evidence must reference a verifiable artifact in the project');
+  confirmConsolePhrase(`PRESIDENT CLOSES OBLIGATION ${id} ${obligationId}`, 'Presidential obligation closure');
+  item.status = 'COMPLETED';
+  item.evidence = evidence;
+  item.completedAt = isoNow().iso;
+  writeState(id, st);
+  appendHistory(id, 'interactive-console-confirmation', `obligation completed: ${obligationId}`);
+  out(item);
 };
 
 function parseDecision(text) {
@@ -789,6 +1191,54 @@ function parseDecision(text) {
 function meaningful(text = '', min = 20) {
   const value = text.replace(/^\s*(?:JUSTIFICATION|EVIDENCE|OBJECTIONS_ADDRESSED):\s*/i, '').trim();
   return value.length >= min && !/^(?:none|n\/a|tbd|todo|because i think so)[.! ]*$/i.test(value);
+}
+function writeVoteReports(id, st, panel, record, voteDir) {
+  const reports = [];
+  for (const agentId of st.panels[panel]) {
+    const voteText = fs.readFileSync(path.join(voteDir, `${agentId}.md`), 'utf8').trim();
+    const questions = panel === 'congress'
+      ? st.questions.filter((item) => item.roundId === record.roundId && item.agentId === agentId)
+      : [];
+    const analysisRecord = st.analyses.find((item) => item.roundId === record.roundId && item.agentId === agentId);
+    const analysis = analysisRecord && fs.existsSync(path.resolve(ROOT, analysisRecord.file))
+      ? fs.readFileSync(path.resolve(ROOT, analysisRecord.file), 'utf8').trim()
+      : 'No independent analysis artifact.';
+    const questionText = questions.length
+      ? questions.map((item) => `### ${item.id}\n\n- Specialty: ${item.specialty}\n- Question: ${item.text}\n- Reason: ${item.reason}\n- Affects: ${item.affects}\n- Answer status: ${item.answerStatus}\n- President answer: ${item.answer?.text || 'unanswered'}\n`).join('\n')
+      : 'Not applicable.\n';
+    const roleFile = path.join(ROLE_PROMPTS, `${agentId}.md`);
+    const specialty = fs.existsSync(roleFile) ? fs.readFileSync(roleFile, 'utf8').match(/^#\s+(.+)$/m)?.[1]?.trim() || agentId : agentId;
+    const file = panel === 'congress'
+      ? path.join(propDir(id), 'congress', 'agents', agentId, `round-${pad(record.round)}.md`)
+      : path.join(propDir(id), 'shoura', 'agents', agentId, `review-${pad(record.round)}.md`);
+    const body = [
+      `# Independent report: ${agentId}`,
+      '',
+      `- Specialty: ${specialty}`,
+      `- Round: ${record.roundId}`,
+      `- Proposal version: ${record.proposalVersion}`,
+      '',
+      '## Questions and user answers',
+      '',
+      questionText,
+      '## Independent analysis',
+      '',
+      analysis,
+      '## Evidence, risks, objections, and recommendations',
+      '',
+      voteText,
+      '## Final vote',
+      '',
+      `- Vote: ${record.votes[agentId]}`,
+      `- Reason: ${voteText.match(/^JUSTIFICATION:\s*(.+)$/im)?.[1] || 'not provided'}`,
+      `- Evidence status: ${record.evidenceChecks[agentId]?.status || 'UNAVAILABLE'}`,
+      `- Unresolved issues: ${record.blockers.length ? record.blockers.map((item) => item.id).join(', ') : 'none recorded'}`,
+      '',
+    ].join('\n');
+    writeNew(file, body);
+    reports.push(rel(file));
+  }
+  return reports;
 }
 function questionTokens(value) {
   return new Set(
@@ -889,7 +1339,7 @@ commands.tally = ({ pos, flags }) => {
   if (JSON.stringify([...objections].sort()) !== JSON.stringify([...requiredObjections].sort()))
     die(`objection list must match recorded objections: ${requiredObjections.length ? requiredObjections.join(',') : 'none'}`);
   const blockers = panel === 'shoura'
-    ? currentObjections.filter((item) => item.status === 'OPEN' && item.severity === 'critical')
+    ? currentObjections.filter((item) => item.status === 'OPEN' && (item.type === 'security' || item.severity === 'critical'))
     : [];
   for (const agent of expect) {
     const f = path.join(dirAbs, `${agent}.md`);
@@ -905,10 +1355,11 @@ commands.tally = ({ pos, flags }) => {
     }
     const justification = text.match(/^JUSTIFICATION:\s*(.+(?:\n(?![A-Z_]+:).+)*)/im)?.[1] || '';
     const evidence = text.match(/^EVIDENCE:\s*(.+)$/im)?.[1] || '';
+    const evidenceClassification = text.match(/^EVIDENCE_CLASSIFICATION:\s*([A-Z_]+)\s*$/im)?.[1] || '';
     const evidenceRef = text.match(/^EVIDENCE_REF:\s*(.+)$/im)?.[1] || '';
     const evidenceQuote = text.match(/^EVIDENCE_QUOTE:\s*"([\s\S]*?)"\s*$/im)?.[1] || '';
     const addressed = text.match(/^OBJECTIONS_ADDRESSED:\s*(.*)$/im)?.[1] || '';
-    const resolutions = [...text.matchAll(/^OBJECTION_RESOLUTION:\s*([A-Z]+-\d+)\s*[-:]\s*(RESOLVED|UNRESOLVED):\s*(.+?)\s*\|\s*EVIDENCE_REF:\s*(\S+)\s*\|\s*EVIDENCE_QUOTE:\s*"(.+?)"\s*$/gim)].map((match) => [match[0], match[1], match[3], match[4], match[5], match[2]]);
+    const resolutions = [...text.matchAll(/^OBJECTION_RESOLUTION:\s*([A-Z]+-\d+)\s*[-:]\s*(RESOLVED|UNRESOLVED):\s*(.+?)\s*\|\s*EVIDENCE_REF:\s*(.+?)\s*\|\s*EVIDENCE_QUOTE:\s*"(.+?)"\s*$/gim)].map((match) => [match[0], match[1], match[3], match[4], match[5], match[2]]);
     const voteProblems = [];
     for (const section of REASONING_SECTIONS) {
       const value = text.match(new RegExp(`^${section}\\s*(.+)$`, 'im'))?.[1] || '';
@@ -917,6 +1368,8 @@ commands.tally = ({ pos, flags }) => {
     if (!meaningful(justification) || !/\b(?:because|since|therefore|so that|based on)\b/i.test(justification))
       voteProblems.push('JUSTIFICATION needs explicit reasoning');
     if (!meaningful(evidence)) voteProblems.push('missing meaningful EVIDENCE');
+    if (!EVIDENCE_CLASSIFICATIONS.includes(evidenceClassification))
+      voteProblems.push(`EVIDENCE_CLASSIFICATION must be ${EVIDENCE_CLASSIFICATIONS.join('|')}`);
     if (!meaningful(evidenceRef, 5) || !/[\/.#:]|\b(?:test|command|criterion|finding)\b/i.test(evidenceRef))
       voteProblems.push('EVIDENCE_REF needs a verifiable artifact, test, command, criterion, or finding');
     const evidenceCheck = checkEvidence(evidence, evidenceRef, evidenceQuote, id);
@@ -962,11 +1415,13 @@ commands.tally = ({ pos, flags }) => {
           : 'NO_DECISION';
   const resultRecord = {
     panel,
+    roundId: (panel === 'congress' ? latestRound(st, 'congress') : latestRound(st, 'shoura'))?.id || null,
     round: panel === 'congress' ? st.counters.congress : st.counters.shoura,
     proposalVersion: st.version,
     governanceVersion: GOVERNANCE_VERSION,
     size: expect.length,
     threshold,
+    approved: counts.APPROVE || 0,
     counts,
     votes,
     evidenceChecks,
@@ -982,9 +1437,25 @@ commands.tally = ({ pos, flags }) => {
   };
   st.voteRecords.push(resultRecord);
   st.governanceVersion = GOVERNANCE_VERSION;
+  if (result === 'PASS') {
+    st.approvals[panel] = {
+      status: 'APPROVED',
+      proposalVersion: st.version,
+      roundId: resultRecord.roundId,
+      voteRecordedAt: resultRecord.recordedAt,
+      planPath: panel === 'shoura' ? st.planPath || null : null,
+      planApproved: panel === 'shoura' && st.planProposalVersion === st.version && Boolean(st.planPath && fs.existsSync(path.resolve(ROOT, st.planPath))),
+      obligations: [],
+    };
+    if (panel === 'congress') st.proposalStatus = 'APPROVED';
+    if (panel === 'shoura') st.planStatus = 'APPROVED';
+  }
+  const reports = ['PASS', 'REJECT', 'RETURN_FOR_REVISION'].includes(result)
+    ? writeVoteReports(id, st, panel, resultRecord, dirAbs)
+    : [];
   writeState(id, st);
   appendHistory(id, 'runtime', `${panel} vote tally: ${result} (${counts.APPROVE || 0}/${expect.length})`);
-  out(resultRecord);
+  out({ ...resultRecord, reports });
 };
 
 commands.run = ({ pos, flags }) => {
@@ -993,6 +1464,8 @@ commands.run = ({ pos, flags }) => {
     die('usage: run <id> --command <program> [--args JSON-array]');
   const st = readState(id);
   if (!['AUTHORITY', 'QA_VALIDATION'].includes(st.state)) die('execution is only allowed during AUTHORITY or QA_VALIDATION');
+  const executionGate = complianceCheck(id, st, 'EXECUTION');
+  if (executionGate.status !== 'PASS') die(JSON.stringify(executionGate));
   const approval = [...(st.voteRecords || [])].reverse().find((record) => record.panel === 'shoura');
   if (
     approval?.result !== 'PASS' ||
@@ -1203,15 +1676,44 @@ commands.override = ({ flags, pos }) => {
   const id = pos[0];
   const st = readState(id);
   const dir = propDir(id);
-  for (const k of ['stage', 'original', 'instruction', 'to'])
+  for (const k of ['stage', 'original', 'instruction', 'reason', 'to'])
     if (!flags[k] || flags[k] === true) die(`--${k} is required`);
   const to = String(flags.to);
   if (!ALL_STATES.includes(to)) die(`unknown state ${to}`);
   const securityObjections = (st.objections || []).filter(
     (item) => item.type === 'security' && item.status === 'OPEN'
   );
-  if (securityObjections.length)
-    die(`Presidential override is blocked by open security objections: ${securityObjections.map((item) => item.id).join(', ')}`);
+  if (securityObjections.length) {
+    const blocked = {
+      id: uuidV7(),
+      status: 'OVERRIDE_BLOCKED_SECURITY',
+      proposalId: id,
+      roundId: latestRound(st, 'shoura')?.id || latestRound(st, 'congress')?.id || null,
+      stage: flags.stage,
+      originalDecision: flags.original,
+      instruction: flags.instruction,
+      reason: flags.reason,
+      targetState: to,
+      objectionIds: securityObjections.map((item) => item.id),
+      recordedAt: isoNow().iso,
+    };
+    st.overrideAttempts ||= [];
+    st.overrideAttempts.push(blocked);
+    const decisionsFile = path.join(dir, 'presidential', 'decisions.md');
+    fs.mkdirSync(path.dirname(decisionsFile), { recursive: true });
+    if (!fs.existsSync(decisionsFile)) fs.writeFileSync(decisionsFile, `# Presidential decisions: ${id}\n\nAppend-only decision and blocked-attempt record.\n`);
+    fs.appendFileSync(decisionsFile, `\n## ${blocked.status} ${blocked.id}\n\n- Round: ${blocked.roundId}\n- Stage: ${blocked.stage}\n- Original decision: ${blocked.originalDecision}\n- Instruction: ${blocked.instruction}\n- Reason: ${blocked.reason}\n- Security objections: ${blocked.objectionIds.join(', ')}\n- Recorded at: ${blocked.recordedAt}\n`);
+    writeState(id, st);
+    appendHistory(id, 'runtime', `${blocked.status}: ${blocked.id}`);
+    die(`Presidential override is blocked by open security objections: ${blocked.objectionIds.join(', ')}`);
+  }
+  const stage = String(flags.stage).toLowerCase();
+  const validCongressOverride = stage === 'congress' && ['CONGRESS_VOTING', 'CONGRESS_REJECTED'].includes(st.state) && to === 'SHOURA_REVIEW';
+  const validShouraOverride = stage === 'shoura' && ['SHOURA_VOTING', 'SHOURA_REJECTED'].includes(st.state) && to === 'AUTHORITY';
+  if (!validCongressOverride && !validShouraOverride)
+    die('override target is not an authorized next stage for the named Council');
+  if (validCongressOverride && st.version < 1) die('Congress override requires an existing proposal');
+  if (validShouraOverride && (!st.version || !latestPlan(id, st))) die('Shoura override requires an existing proposal and detailed plan');
   confirmConsolePhrase(`PRESIDENT OVERRIDE ${id} ${st.state} ${to} ${flags.stage} ${flags.instruction}`, 'Presidential override');
   const now = isoNow();
   const n = (st.counters.overrides || 0) + 1;
@@ -1224,6 +1726,28 @@ commands.override = ({ flags, pos }) => {
   );
   const from = st.state;
   st.counters.overrides = n;
+  const council = validCongressOverride ? 'congress' : 'shoura';
+  const round = latestRound(st, council);
+  st.approvals[council] = {
+    status: 'PRESIDENT_OVERRIDE',
+    proposalVersion: st.version,
+    roundId: round?.id || null,
+    overrideId: n,
+    planPath: council === 'shoura' ? st.planPath || null : null,
+    planApproved: council === 'shoura' && st.planProposalVersion === st.version && Boolean(st.planPath && fs.existsSync(path.resolve(ROOT, st.planPath))),
+  };
+  if (council === 'congress') st.proposalStatus = 'PRESIDENT_OVERRIDE';
+  if (council === 'shoura') st.planStatus = 'PRESIDENT_OVERRIDE';
+  const obligation = {
+    id: `OBL-${n}`,
+    council: council === 'congress' ? 'Congress' : 'Shoura',
+    responsibleAgents: [...st.panels[council]],
+    deliverable: council === 'congress' ? 'Complete independent Congress analysis and voting record.' : 'Complete independent Shoura review and implementation plan review.',
+    status: 'OPEN',
+    createdByOverride: n,
+    createdAt: now.iso,
+  };
+  st.obligations.push(obligation);
   st.state = to;
   delete st.pausedFrom;
   const stateRecord = writeStateRecord(id, st, from, to);
@@ -1234,7 +1758,7 @@ commands.override = ({ flags, pos }) => {
     'interactive-console-confirmation',
     `PRESIDENTIAL_OVERRIDE ${n}: ${from} -> PRESIDENTIAL_OVERRIDE -> ${to} (${flags.instruction})`
   );
-  out({ override: n, from, to, record: rel(file), stateRecord });
+  out({ override: n, from, to, record: rel(file), stateRecord, obligation });
 };
 
 commands.status = ({ pos }) => {

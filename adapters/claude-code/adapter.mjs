@@ -101,7 +101,7 @@ export function build({ coreDir, adapterDir, outDir, version }) {
   );
   for (const f of fs.readdirSync(path.join(coreDir, 'templates')))
     fs.copyFileSync(path.join(coreDir, 'templates', f), path.join(pluginRoot, 'templates', f));
-  for (const f of ['lx.mjs', 'guard.mjs'])
+  for (const f of ['lx.mjs', 'guard.mjs', 'compliance.mjs'])
     fs.copyFileSync(path.join(coreDir, 'runtime', f), path.join(pluginRoot, 'scripts', f));
 
   const written = [];

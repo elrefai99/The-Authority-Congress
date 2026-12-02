@@ -46,10 +46,12 @@ assert.equal(roles.filter((role) => role.authority === 'congress').length, 5);
 assert.equal(roles.filter((role) => role.authority === 'shoura').length, 4);
 assert.equal(roles.filter((role) => role.authority === 'authority').length, 3);
 assert.equal(roles.filter((role) => role.id === 'developer').length, 1);
-assert.equal(governance.tiers.simple.congressThreshold, 1);
-assert.equal(governance.tiers.simple.shouraThreshold, 1);
-assert.equal(governance.tiers.complex.congressThreshold, 3);
-assert.equal(governance.tiers.complex.shouraThreshold, 4);
+for (const tier of Object.values(governance.tiers)) {
+  assert.equal(tier.congress.length, 5);
+  assert.equal(tier.congressThreshold, 3);
+  assert.equal(tier.shoura.length, 4);
+  assert.equal(tier.shouraThreshold, 4);
+}
 
 for (const role of roles) exists(path.join(root, 'core', 'roles', `${role.id}.md`));
 
@@ -79,6 +81,7 @@ for (const target of targets) {
     'references/state-machine.md',
     'scripts/lx.mjs',
     'scripts/guard.mjs',
+    'scripts/compliance.mjs',
   ])
     exists(path.join(pluginRoot, file));
   assert.deepEqual(readJson(path.join(pluginRoot, 'references/adapter-capabilities.json')), capabilities);
