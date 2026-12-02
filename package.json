@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Multi-agent software engineering governance for Claude Code, Codex, Antigravity, and Cursor",
   "engines": {
-    "node": ">=18"
+    "node": ">=20"
   },
   "scripts": {
     "build": "node build.mjs",
@@ -13,7 +13,7 @@
     "build:claude": "node build.mjs --target claude-code",
     "build:antigravity": "node build.mjs --target antigravity",
     "build:cursor": "node build.mjs --target cursor",
-    "test": "node test/runtime.test.mjs && node test/smoke.mjs"
+    "test": "node --test test/congress.test.mjs test/shura.test.mjs test/e2e.test.mjs && node test/smoke.mjs"
   },
   "license": "SEE LICENSE IN LICENSE"
 }

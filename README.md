@@ -69,13 +69,13 @@ $tac-veto Record my explicit decision to override proposal <ID> at <stage> becau
 | Shoura | 4 | Review architecture, code quality, security, and feasibility. Requires unanimous 4/4 approval and no unresolved critical security or data-loss blocker. |
 | The Authority | 6 | One Manager, four separate Developers with distinct ownership, and one independent QA Engineer. |
 
-Every tier uses all 5 Congress roles and all 4 Shoura roles. Authority developer count follows the selected tier; the full workflow uses 6 Authority instances.
+Every tier uses all 5 Congress roles, all 4 Shoura roles, and all 6 Authority roles: one Manager, four separately assigned Developers, and one independent QA Engineer.
 
 ## Workflow and Governance
 
 1. **Frame the work.** TAC classifies scope and selects a simple, medium, or full workflow.
 2. **Congress proposes.** Members submit three questions each, receive President answers, analyze independently, and vote. Congress needs 3 of 5 approvals.
-3. **Shoura reviews.** Four reviewers identify objections and produce a detailed plan. Shoura needs unanimous 4 of 4 approval. Any open security objection postpones the round and blocks override and execution.
+3. **Shoura reviews.** Four reviewers identify objections and produce a detailed plan. Shoura needs unanimous 4 of 4 approval. Open security and critical data-loss objections block override, execution, and delivery.
 4. **Revise when requested.** Shoura may approve, reject, or return the proposal. Only a return starts a new Congress version and vote; outright rejection stops unless the President explicitly overrides it.
 5. **The Authority executes.** After Shoura approval, the Manager coordinates separate Developer workstreams. Independent QA runs relevant checks and reports actual evidence.
 6. **The President decides.** You accept, reject, request changes, or request more testing. Only an explicit instruction can override a vote or skip a governance stage.
@@ -139,7 +139,7 @@ $skills = 'tac', 'tac-congress', 'tac-shoura', 'tac-authority', 'tac-veto', 'lx-
 foreach ($name in $skills) {
   Remove-Item -LiteralPath ".agents/skills/$name" -Recurse -Force -ErrorAction SilentlyContinue
 }
-$roles = 'product-analyst', 'software-architect', 'senior-engineer', 'security-reliability', 'devils-advocate', 'architecture-reviewer', 'code-quality-reviewer', 'security-reviewer', 'feasibility-reviewer', 'authority-manager', 'developer', 'qa-engineer'
+$roles = 'product-analyst', 'software-architect', 'senior-engineer', 'security-reliability', 'devils-advocate', 'architecture-reviewer', 'code-quality-reviewer', 'security-reviewer', 'feasibility-reviewer', 'authority-manager', 'developer-1', 'developer-2', 'developer-3', 'developer-4', 'qa-engineer'
 foreach ($name in $roles) {
   Remove-Item -LiteralPath ".codex/agents/lx-$name.toml" -Force -ErrorAction SilentlyContinue
 }
@@ -153,7 +153,7 @@ Linux and macOS:
 for name in tac tac-congress tac-shoura tac-authority tac-veto lx-congress; do
   rm -rf ".agents/skills/$name"
 done
-for name in product-analyst software-architect senior-engineer security-reliability devils-advocate architecture-reviewer code-quality-reviewer security-reviewer feasibility-reviewer authority-manager developer qa-engineer; do
+for name in product-analyst software-architect senior-engineer security-reliability devils-advocate architecture-reviewer code-quality-reviewer security-reviewer feasibility-reviewer authority-manager developer-1 developer-2 developer-3 developer-4 qa-engineer; do
   rm -f ".codex/agents/lx-$name.toml"
 done
 rm -rf .lx-congress/runtime .lx-congress/kit
