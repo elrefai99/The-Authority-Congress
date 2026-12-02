@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -24,7 +25,7 @@ const write = (file, content) => {
   fs.writeFileSync(target, content);
   return target;
 };
-const proposalBody = (acceptance = 'The proposal preserves account data and verifies rollback behavior.') => `# Proposal\n\n## Problem statement\nConcurrent account migrations risk data loss.\n\n## Objective\nPreserve account data through migration failures.\n\n## Scope\nCover migration, rollback, and verification.\n\n## Proposed solution\nAdd transactional migration and rollback checks.\n\n## Functional requirements\nPreserve account data and restore state after failed writes.\n\n## Non-functional requirements\nKeep migration latency within current service limits.\n\n## Security requirements\nReject unauthorized migration execution.\n\n## Constraints\nUse existing runtime and dependencies.\n\n## Dependencies\nExisting account storage and test runner.\n\n## Risks\nConcurrent rollback can lose writes.\n\n## Assumptions\nCurrent test data represents production account state.\n\n## Acceptance criteria\n- Preserve account data and verify rollback behavior.\n${acceptance}\n\n## Expected results\nFailed migrations restore account data.\n\n## Congress decisions\nCongress approval required.\n\n## Voting record\nSee current Congress round.\n\n## Related round references\nLink current proposal round.\n\n## Outstanding obligations\nNone before execution.\n`;
+const proposalBody = (acceptance = 'The proposal preserves account data and verifies rollback behavior.') => `# Proposal\n\n## Problem statement\nConcurrent account migrations risk data loss.\n\n## Objective\nPreserve account data through migration failures.\n\n## Scope\nCover migration, rollback, and verification.\n\n## Proposed solution\nAdd transactional migration and rollback checks.\n\n## Functional requirements\nPreserve account data and restore state after failed writes.\n\n## Non-functional requirements\nKeep migration latency within current service limits.\n\n## Security requirements\nReject unauthorized migration execution.\n\n## Constraints\nUse existing runtime and dependencies.\n\n## Dependencies\nExisting account storage and test runner.\n\n## Risks\nConcurrent rollback can lose writes.\n\n## Assumptions\nCurrent test data represents production account state.\n\n## Acceptance criteria\n- ${acceptance}\n\n## Expected results\nFailed migrations restore account data.\n\n## Congress decisions\nCongress approval required.\n\n## Voting record\nSee current Congress round.\n\n## Related round references\nLink current proposal round.\n\n## Outstanding obligations\nNone before execution.\n`;
 const seedCongressRound = (id) => {
   const statePath = path.join(temp, '.lx-congress', 'records', 'proposals', id, 'state.json');
   const st = JSON.parse(fs.readFileSync(statePath, 'utf8'));
@@ -40,18 +41,19 @@ const seedCongressRound = (id) => {
         text,
         reason: `The ${agentId} specialty must assess a distinct migration risk ${index}.`,
         affects: `Account migration acceptance criterion ${index}.`,
-        directedTo: 'PRESIDENT',
+        directedTo: 'USER',
         answerStatus: 'ANSWERED',
-        answer: { questionId: `Q-${agentId}-${index}-${round.number}`, text: `President answer ${index}.`, source: 'PRESIDENT' },
+        answer: { questionId: `Q-${agentId}-${index}-${round.number}`, text: `User answer ${index}.`, source: 'USER' },
       });
     }
     const file = path.join('.lx-congress', 'records', 'proposals', id, 'congress', `round-${String(round.number).padStart(2, '0')}`, 'analysis', `${agentId}.md`);
     write(file, `MAIN_POSITION: ${agentId} assesses the proposal independently.\nASSUMPTIONS: Existing account migration behavior is represented by tests.\nEVIDENCE: Proposal acceptance criteria describe rollback verification.\nRISKS: Concurrent writes may expose data loss.\n`);
-    st.analyses.push({ id: `A-${agentId}-${round.number}`, roundId: round.id, agentId, proposalVersion: st.version, file: file.replaceAll('\\', '/') });
+    const absoluteFile = path.join(temp, file);
+    st.analyses.push({ id: `A-${agentId}-${round.number}`, roundId: round.id, agentId, proposalVersion: st.version, file: file.replaceAll('\\', '/'), digest: createHash('sha256').update(fs.readFileSync(absoluteFile)).digest('hex') });
   }
   fs.writeFileSync(statePath, JSON.stringify(st, null, 2) + '\n');
 };
-const planBody = () => `# Execution plan\n\n## Objective\nPreserve account data through migration failures.\n\n## Scope\nMigration and rollback code only.\n\n## Functional requirements\nPreserve account data and restore failed writes.\n\n## Non-functional requirements\nMaintain service latency.\n\n## Security requirements\nEnforce migration authorization.\n\n## Task breakdown\nOne task for migration and one for rollback verification.\n\n## Dependencies\nExisting storage API.\n\n## Expected files\nMigration module and tests.\n\n## Implementation sequence\nImplement rollback, then verify.\n\n## Risks\nConcurrent writes may race.\n\n## Tests\nRun migration and rollback tests.\n\n## Acceptance criteria\n- Preserve account data and verify rollback behavior.\n\n## Verification procedures\nRun the linked test suite.\n\n## Rollback procedures\nRestore previous migration version.\n\n## Stop conditions\nStop on data loss or failed rollback.\n\n## Constraints\nUse current dependencies.\n\n## Outstanding obligations\nShoura reviews final implementation.\n`;
+const planBody = () => `# Execution plan\n\n## Objective\nPreserve account data through migration failures.\n\n## Scope\nMigration and rollback code only.\n\n## Functional requirements\nPreserve account data and restore failed writes.\n\n## Non-functional requirements\nMaintain service latency.\n\n## Security requirements\nEnforce migration authorization.\n\n## Task breakdown\nOne task for migration and one for rollback verification.\n\n## Dependencies\nExisting storage API.\n\n## Expected files\nMigration module and tests.\n\n## Implementation sequence\nImplement rollback, then verify.\n\n## Risks\nConcurrent writes may race.\n\n## Tests\nRun migration and rollback tests.\n\n## Acceptance criteria\n- The proposal preserves account data and verifies rollback behavior.\n\n## Verification procedures\nRun the linked test suite.\n\n## Rollback procedures\nRestore previous migration version.\n\n## Stop conditions\nStop on data loss or failed rollback.\n\n## Constraints\nUse current dependencies.\n\n## Outstanding obligations\nShoura reviews final implementation.\n`;
 test('compliance engine fails closed for missing constitutional evidence', () => {
   const vote = evaluateCompliance('CONGRESS_VOTE', {
     state: { state: 'CONGRESS_VOTING' },
@@ -63,6 +65,31 @@ test('compliance engine fails closed for missing constitutional evidence', () =>
   const execution = evaluateCompliance('EXECUTION', { state: { state: 'AUTHORITY' } });
   assert.equal(execution.status, 'BLOCKED');
   assert.ok(execution.failures.some((item) => item.ruleId === 'CG-EXEC-002'));
+  const members = ['a', 'b', 'c', 'd', 'e'];
+  const validRound = (count) => ({
+    id: 'round-1',
+    questions: members.flatMap((agentId) => Array.from({ length: agentId === 'a' ? count : 3 }, (_, index) => ({
+      id: `${agentId}-${index}`,
+      roundId: 'round-1',
+      agentId,
+      specialty: agentId,
+      reason: 'Assess account migration failure risk.',
+      affects: 'Rollback acceptance check.',
+      directedTo: 'USER',
+      answerStatus: 'ANSWERED',
+      answer: { text: 'Retain and verify account state.', source: 'USER', questionId: `${agentId}-${index}` },
+    }))),
+    analyses: members.map((agentId) => ({ agentId, roundId: 'round-1', integrityValid: true, digest: agentId })),
+  });
+  for (const count of [2, 4]) {
+    const result = evaluateCompliance('CONGRESS_VOTE', {
+      state: { state: 'CONGRESS_VOTING' },
+      panel: { congress: members },
+      round: validRound(count),
+    });
+    assert.equal(result.status, 'BLOCKED');
+    assert.ok(result.failures.some((item) => item.ruleId === 'CG-CONGRESS-002'));
+  }
 });
 
 test('consultations remain advisory and cannot alter voting panels', () => {
@@ -87,7 +114,7 @@ test('Congress question and analysis commands record round-scoped evidence', () 
   assertRun(added, 0, 'constitutional questions were not recorded');
   const records = JSON.parse(added.stdout).questions;
   assert.equal(records.length, 3);
-  assert.ok(records.every((item) => item.directedTo === 'PRESIDENT' && item.answerStatus === 'PENDING'));
+  assert.ok(records.every((item) => item.directedTo === 'USER' && item.answerStatus === 'PENDING'));
   const answer = run('questions', id, 'answer', records[0].id, '--text', 'Use transactional migration snapshots and verify the rollback result.');
   assertRun(answer, 1, 'noninteractive answer was accepted as a Presidential response');
   assert.match(answer.stderr, /requires an interactive console/);
@@ -159,8 +186,10 @@ const qaLine = (id, record) => {
   const command = [execution.command, ...execution.args].join(' ');
   return `CMD: ${command} | EXECUTION: ${record.id} | LOG: ${record.file}`;
 };
-const qaReport = (criteria, commands, decision = 'PASS') =>
-  `DECISION: ${decision}\nMAIN_POSITION: Validation result follows the captured runtime test outcomes.\nASSUMPTIONS: The recorded command is the required test for the approved acceptance criteria.\nSTRONGEST_COUNTERARGUMENT: Passing tests may miss behavior outside the exercised cases.\nDECISION_CHANGING_EVIDENCE: Any nonzero required command changes the result to FAIL.\nSUPPORTING_EVIDENCE: Runtime execution records contain captured stdout, stderr, and exit codes.\nRISKS_AND_LIMITATIONS: Local records do not prove isolation from the host operating system account.\nFINDINGS: recorded test evidence\nRISKS: no unverified claims\nRECOMMENDATIONS: none\nREQUIRED_ACTIONS: none\n${criteria}\n${commands.join('\n')}\n`;
+const qaReport = (criteria, commands, decision = 'PASS') => {
+  const evidenceId = criteria.match(/EXECUTION:([0-9a-f-]{36})/i)?.[1] || '00000000-0000-0000-0000-000000000000';
+  return `DECISION: ${decision}\nMAIN_POSITION: Validation result follows the captured runtime test outcomes.\nASSUMPTIONS: The recorded command is the required test for the approved acceptance criteria.\nSTRONGEST_COUNTERARGUMENT: Passing tests may miss behavior outside the exercised cases.\nDECISION_CHANGING_EVIDENCE: Any nonzero required command changes the result to FAIL.\nSUPPORTING_EVIDENCE: Runtime execution records contain captured stdout, stderr, and exit codes.\nRISKS_AND_LIMITATIONS: Local records do not prove isolation from the host operating system account.\nFINDINGS: recorded test evidence\nRISKS: no unverified claims\nRECOMMENDATIONS: none\nREQUIRED_ACTIONS: none\n${criteria}\n| The proposal preserves account data and verifies rollback behavior. | PASS | EXECUTION:${evidenceId} |\n${commands.join('\n')}\n`;
+};
 
 test('question gate rejects generic, shallow, overlapping, and unrelated questions', () => {
   write('questions/product-analyst.md', 'QUESTION 1: Any concerns?\nQUESTION 2: Any concerns?\n');
@@ -269,7 +298,7 @@ test('Arabic proposal evidence is retrieved and tallied', () => {
   const heading = 'Acceptance criteria';
   const claim = '\u064a\u062d\u0645\u064a \u0627\u0644\u0645\u0644\u062e\u0635 \u0628\u064a\u0627\u0646\u0627\u062a \u0627\u0644\u062d\u0633\u0627\u0628 \u0648\u064a\u062f\u0639\u0645 \u0627\u0644\u062a\u0631\u0627\u062c\u0639.';
   const proposal = write('arabic-proposal.md', proposalBody(claim));
-  assertRun(run('report', id, '--kind', 'proposal', '--body-file', proposal), 0);
+  assertRun(run('report', id, '--kind', 'proposal', '--body-file', proposal, '--created-by', 'PRESIDENT', '--reason', 'Add Arabic acceptance evidence'), 0);
   startCongress(id);
   const agents = JSON.parse(run('status', id).stdout).state.panels.congress;
   const directory = path.join('.lx-congress', 'records', 'proposals', id, 'arabic-votes');
@@ -356,6 +385,8 @@ test('vote tally binds trusted members, thresholds, evidence, objections, versio
   assert.equal(tally.evidenceChecks[agents[0]].status, 'RELEVANT_QUOTE');
   assert.equal(tally.evidenceChecks[agents[0]].semanticCorrectness, 'UNVERIFIED');
   assert.match(tally.evidenceChecks[agents[0]].retrievedExcerpt, /preserves account data/);
+  assert.equal(tally.reports.length, 5);
+  assert.ok(tally.reports.every((file) => fs.existsSync(path.join(temp, file))));
   assertRun(run('new', 'Injected panel', '--tier', 'complex', '--congress', 'developer'), 1, 'caller changed council membership');
   assert.equal(run('tally', id, '--panel', 'congress', '--dir', voteDir).status, 1);
 });
@@ -367,7 +398,18 @@ test('runtime execution records real QA output and rejects failed checks', () =>
   assertRun(run('task', id, 'start', 'T-SETUP'), 0);
   const taskResult = run('run', id, '--command', process.execPath, '--args', JSON.stringify(['-e', 'process.stdout.write("task ready")']), '--task', 'T-SETUP');
   assertRun(taskResult, 0, 'Authority setup command failed');
-  assertRun(run('task', id, 'complete', 'T-SETUP', '--execution', JSON.parse(taskResult.stdout).id), 0);
+  const taskExecution = JSON.parse(taskResult.stdout);
+  const taskRecord = JSON.parse(fs.readFileSync(path.join(temp, taskExecution.file), 'utf8'));
+  assert.equal(taskRecord.taskId, 'T-SETUP');
+  assert.equal(taskRecord.planTaskId, 'T-SETUP');
+  assert.ok(taskRecord.responsibleAgent);
+  assert.ok(taskRecord.reason);
+  assert.ok(taskRecord.testsExecuted);
+  const history = fs.readFileSync(path.join(temp, '.lx-congress', 'records', 'proposals', id, 'history.md'), 'utf8');
+  assert.match(history, /Execution step/);
+  assert.match(history, /Changed files/);
+  assert.match(history, /Outstanding work/);
+  assertRun(run('task', id, 'complete', 'T-SETUP', '--execution', taskExecution.id), 0);
   transition(id, 'QA_VALIDATION');
   const passing = runQaTest(id);
   assertRun(passing, 0, 'actual Node test command failed');
@@ -418,6 +460,10 @@ test('Presidential override requires interactive confirmation', () => {
   const statePath = path.join(temp, '.lx-congress', 'records', 'proposals', id, 'state.json');
   const state = JSON.parse(fs.readFileSync(statePath, 'utf8'));
   state.state = 'CONGRESS_REJECTED';
+  const roundId = `${id}-CONGRESS-01`;
+  state.counters.congress = 1;
+  state.rounds.push({ id: roundId, kind: 'congress', number: 1, proposalVersion: state.version, status: 'REJECTED' });
+  state.voteRecords.push({ panel: 'congress', roundId, round: 1, proposalVersion: state.version, governanceVersion: state.governanceVersion, result: 'REJECT', approved: 0 });
   fs.writeFileSync(statePath, JSON.stringify(state, null, 2) + '\n');
   const result = run('override', id, '--stage', 'Congress', '--original', 'REJECT', '--instruction', 'Continue', '--reason', 'Test authorization', '--to', 'SHOURA_REVIEW');
   assertRun(result, 1, 'noninteractive Presidential override passed');
@@ -451,6 +497,44 @@ test('Presidential override cannot bypass an open security objection', () => {
   assertRun(result, 1, 'Presidential override bypassed an open security objection');
   assert.match(result.stderr, /blocked by open security objections/);
   assert.equal(JSON.parse(run('status', id).stdout).state.state, 'POSTPONED_SECURITY');
+});
+
+test('security postponement preserves its round and requires a fresh completed Congress reassessment', () => {
+  const id = createProposal();
+  startCongress(id);
+  passCongress(id);
+  transition(id, 'SHOURA_REVIEW');
+  assertRun(run('round', id, 'shoura'), 0);
+  const shouraRound = JSON.parse(run('status', id).stdout).state.rounds.at(-1);
+  const objection = run('objection', id, 'open', '--by', 'security-reviewer', '--text', 'Unverified authorization permits an attacker to execute a rejected change.', '--ref', 'report/proposal-v1.md#Acceptance criteria', '--type', 'security', '--remediation', 'Reassess authorization and confirm the rollback evidence.');
+  assertRun(objection, 0, 'security objection did not postpone the current round');
+  const objectionRecord = JSON.parse(objection.stdout);
+  let state = JSON.parse(run('status', id).stdout).state;
+  assert.equal(state.state, 'POSTPONED_SECURITY');
+  assert.equal(state.rounds.find((item) => item.id === shouraRound.id).status, 'POSTPONED_SECURITY');
+  const oldRoundRecord = path.join(temp, '.lx-congress', 'records', 'proposals', id, 'shoura', 'rounds', 'round-01.md');
+  assert.match(fs.readFileSync(oldRoundRecord, 'utf8'), /POSTPONED_SECURITY/);
+  transition(id, 'CONGRESS_DELIBERATION');
+  assertRun(run('round', id, 'congress'), 0);
+  seedCongressRound(id);
+  const freshRound = JSON.parse(run('status', id).stdout).state.rounds.at(-1);
+  assert.notEqual(freshRound.id, state.securityPostponement.originalRoundId);
+  const freshRecord = path.join(temp, '.lx-congress', 'records', 'proposals', id, 'congress', 'rounds', 'round-02.md');
+  assert.match(fs.readFileSync(freshRecord, 'utf8'), /SECURITY_REASSESSMENT/);
+  const agents = JSON.parse(run('status', id).stdout).state.panels.congress;
+  const voteDir = writeVotes(id, 'security-reassessment-votes', agents, 'APPROVE', objectionRecord);
+  transition(id, 'CONGRESS_VOTING');
+  const tally = run('tally', id, '--panel', 'congress', '--dir', voteDir, '--objections', 'OB-0001');
+  assertRun(tally, 0, 'fresh Congress reassessment did not produce a tally');
+  assert.equal(JSON.parse(tally.stdout).result, 'PASS');
+  assertRun(run('state', id, '--to', 'SHOURA_REVIEW'), 1, 'unresolved security objection progressed to Shoura');
+  const verifiedBy = JSON.parse(run('status', id).stdout).state.panels.shoura.find((agent) => agent !== 'security-reviewer');
+  const resolved = run('objection', id, 'resolve', 'OB-0001', '--resolution', 'The fresh Congress review verified the authorization change and rollback evidence.', '--ref', 'report/proposal-v1.md#Acceptance criteria', '--verified-by', verifiedBy);
+  assertRun(resolved, 0, 'independent security remediation verification failed');
+  state = JSON.parse(run('status', id).stdout).state;
+  assert.equal(state.voteRecords.filter((item) => item.panel === 'congress').length, 2);
+  assert.equal(state.voteRecords[1].roundId, freshRound.id);
+  assert.equal(transition(id, 'SHOURA_REVIEW'), 'SHOURA_REVIEW');
 });
 
 test('legacy state migrates without deleting history and invalidates prior approvals', () => {
@@ -527,7 +611,9 @@ test('workflow distinguishes Shoura revision from rejection and invalidates appr
   for (const state of ['SHOURA_RETURNED', 'REVISION_REQUIRED', 'CONGRESS_DELIBERATION'])
     assert.equal(transition(id, state), state);
   const body = write('proposal-v2-body.md', proposalBody());
-  assertRun(run('report', id, '--kind', 'proposal', '--body-file', body), 0, 'revision proposal creation failed');
+  const revision = run('report', id, '--kind', 'proposal', '--body-file', body, '--created-by', 'PRESIDENT', '--reason', 'Incorporate Shoura revision request');
+  assertRun(revision, 0, 'revision proposal creation failed');
+  assert.equal(JSON.parse(revision.stdout).versionRecord.previousFile, `.lx-congress/records/proposals/${id}/report/proposal-v1.md`);
   assertRun(run('round', id, 'congress'), 0, 'revision Congress round creation failed');
   seedCongressRound(id);
   transition(id, 'CONGRESS_VOTING');
@@ -618,7 +704,7 @@ test('final completion requires interactive Presidential acceptance', () => {
   const reviewRoot = path.join('.lx-congress', 'records', 'proposals', id, 'shoura-review');
   const criteria = proposalBody().match(/^## Acceptance criteria\n([\s\S]*?)\n## Expected results/m)[1].split('\n').filter((line) => line.startsWith('- ')).map((line) => line.slice(2));
   for (const member of JSON.parse(run('status', id).stdout).state.panels.shoura)
-    write(path.join(reviewRoot, `${member}.md`), `DECISION: VERIFIED\n${criteria.map((criterion) => `| ${criterion} | IMPLEMENTED | Evidence: delivery report and passing QA |`).join('\n')}\n`);
+    write(path.join(reviewRoot, `${member}.md`), `DECISION: VERIFIED\nIMPLEMENTED: All acceptance criteria pass recorded QA.\nNOT_IMPLEMENTED: None.\nPARTIALLY_IMPLEMENTED: None.\nDEVIATIONS: None.\nFAILED_TESTS: None.\nEVIDENCE: Delivery report and passing QA record.\nREMAINING_RISKS: Runtime cannot authenticate local report authors.\nREQUIRED_CORRECTIONS: None.\nFINAL_RECOMMENDATION: Accept implementation.\n${criteria.map((criterion) => `| ${criterion} | IMPLEMENTED | Evidence: delivery report and passing QA |`).join('\n')}\n`);
   assertRun(run('review', id, '--dir', reviewRoot), 0, 'independent Shoura implementation review failed');
   assert.equal(transition(id, 'PRESIDENT_ACCEPTANCE'), 'PRESIDENT_ACCEPTANCE');
   const delivery = write('delivery.md', 'Implementation task completed. QA ran the recorded passing command. Presidential acceptance remains pending.\n');

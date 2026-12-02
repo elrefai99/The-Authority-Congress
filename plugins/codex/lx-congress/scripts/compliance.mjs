@@ -13,6 +13,14 @@ export function evaluateCompliance(action, context = {}) {
   if (!state || typeof state.state !== 'string')
     failures.push(failure('CG-STATE-001', 'workflow state exists', 'state.json', 'Workflow state is missing or malformed.', 'Restore a valid persisted workflow state.', 'INVALID_STATE'));
 
+  if (action === 'CONGRESS_ADVANCE') {
+    if (artifacts.congressAuthorized !== true)
+      failures.push(failure('CG-CONGRESS-008', 'Congress result is authorized for Shoura review', 'approvals.congress', 'No current Congress approval or valid presidential override authorizes Shoura review.', 'Record a valid Congress approval or override.'));
+    const activeSecurity = (state?.objections || []).filter((item) => item.type === 'security' && item.status === 'OPEN');
+    if (activeSecurity.length)
+      failures.push(failure('CG-SECURITY-003', 'no active security objection', 'objections', `Open security objections block progression: ${activeSecurity.map((item) => item.id).join(', ')}.`, 'Complete a fresh reassessment and independently verify remediation.'));
+  }
+
   if (action === 'CONGRESS_VOTE') {
     if (panel.congress?.length !== 5)
       failures.push(failure('CG-CONGRESS-001', 'five configured Congress members', 'governance.json', 'Congress must have exactly five voting members.', 'Restore the five-member Congress roster.', 'INVALID_STATE'));
@@ -24,14 +32,18 @@ export function evaluateCompliance(action, context = {}) {
       if (questions.length !== 3)
         failures.push(failure('CG-CONGRESS-002', 'exactly three questions per member', `questions/${agent}`, `${agent} has ${questions.length} questions in this round.`, 'Record exactly three distinct questions for this member.'));
       for (const question of questions) {
-        if (!question.id || !question.roundId || !question.specialty || !question.reason || !question.affects || question.directedTo !== 'PRESIDENT')
+        if (!question.id || !question.roundId || !question.specialty || !question.reason || !question.affects || question.directedTo !== 'USER')
           failures.push(failure('CG-CONGRESS-003', 'question metadata is complete', `questions/${question.id || agent}`, `${agent} has a question with missing identity, specialty, reason, affected decision, or recipient.`, 'Complete required question metadata.'));
-        if (question.answerStatus !== 'ANSWERED' || !question.answer?.text || question.answer?.source !== 'PRESIDENT' || question.answer?.questionId !== question.id)
+        if (question.answerStatus !== 'ANSWERED' || !question.answer?.text || question.answer?.source !== 'USER' || question.answer?.questionId !== question.id)
           failures.push(failure('CG-CONGRESS-004', 'mandatory question has a President answer', `questions/${question.id || agent}`, `${question.id || agent} has no recorded President answer.`, 'Obtain and record the President’s answer before voting.'));
       }
-      if (!(round.analyses || []).some((item) => item.agentId === agent && item.roundId === round.id))
+      const analysis = (round.analyses || []).find((item) => item.agentId === agent && item.roundId === round.id);
+      if (!analysis || analysis.integrityValid !== true)
         failures.push(failure('CG-CONGRESS-005', 'independent analysis exists', `congress/analysis/${agent}`, `${agent} has no independent analysis for this round.`, 'Record the member’s analysis before voting.'));
     }
+    const analysisDigests = (round.analyses || []).map((item) => item.digest).filter(Boolean);
+    if (new Set(analysisDigests).size !== analysisDigests.length)
+      failures.push(failure('CG-CONGRESS-009', 'independent analyses are distinct artifacts', 'congress/analysis', 'Two or more Congress members submitted identical analysis artifacts.', 'Each member must submit a separate analysis and position.'));
   }
 
   if (action === 'SHOURA_VOTE') {
@@ -45,6 +57,8 @@ export function evaluateCompliance(action, context = {}) {
       failures.push(failure('CG-SHOURA-003', 'detailed execution plan exists', 'plan/plan-<n>.md', 'Shoura cannot finalize without its detailed execution plan.', 'Create the required plan and acceptance criteria.'));
     if (state?.approvals?.congress?.status !== 'APPROVED' && state?.approvals?.congress?.status !== 'PRESIDENT_OVERRIDE')
       failures.push(failure('CG-SHOURA-004', 'Congress authorization exists', 'voteRecords or presidential/decisions.md', 'Congress has no passing vote or recorded override.', 'Obtain a valid Congress approval or Presidential override.'));
+    if (artifacts.congressAuthorized !== true)
+      failures.push(failure('CG-SHOURA-007', 'Congress authorization is backed by its vote or override record', 'approvals.congress', 'Congress authorization has no matching, current decision record.', 'Restore a valid Congress vote or recorded override.'));
     if (artifacts.finalVoteRequired && (!artifacts.latestVote || artifacts.latestVote.result !== 'PASS' || artifacts.latestVote.approved !== 4))
       failures.push(failure('CG-SHOURA-005', 'four explicit approvals exist', 'voteRecords', 'Shoura requires four explicit approvals in the current round.', 'Obtain and record all four Shoura approvals.'));
     const activeSecurity = (state?.objections || []).filter((item) => item.type === 'security' && item.status === 'OPEN');
@@ -64,7 +78,7 @@ export function evaluateCompliance(action, context = {}) {
     if (!['APPROVED', 'PRESIDENT_OVERRIDE'].includes(state?.planStatus))
       failures.push(failure('CG-EXEC-008', 'plan has explicit authorization', 'planStatus', 'The current plan is not approved or explicitly overridden.', 'Obtain Shoura approval or a valid Presidential override.'));
     for (const council of ['congress', 'shoura'])
-      if (!['APPROVED', 'PRESIDENT_OVERRIDE'].includes(state?.approvals?.[council]?.status))
+      if (!['APPROVED', 'PRESIDENT_OVERRIDE'].includes(state?.approvals?.[council]?.status) || artifacts[`${council}Authorized`] !== true)
         failures.push(failure(`CG-EXEC-00${council === 'congress' ? 3 : 4}`, `${council} authorization exists`, 'approvals', `${council} has neither approval nor a recorded override.`, `Obtain ${council} approval or a valid Presidential override.`));
     const activeSecurity = (state?.objections || []).filter((item) => item.type === 'security' && item.status === 'OPEN');
     if (activeSecurity.length)
