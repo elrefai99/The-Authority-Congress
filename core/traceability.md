@@ -13,7 +13,7 @@
 | Independent final Shoura review for every acceptance criterion | `review`; `IMPLEMENTATION_REVIEW`; `FINAL_CLOSURE` gate | Runtime final-review workflow test | Implemented |
 | Immutable transition records, decision history, serialized state writes | `writeStateRecord`; append-only artifacts; lock and revision check | Runtime workflow and migration tests | Implemented; direct filesystem access can alter local records |
 | Third-party consultation without voting rights | `consultation` command | Advisory consultation runtime test | Implemented |
-| Platform distribution | Build adapters package shared runtime and governance files | `npm run build`; `npm test` | Verify after build |
+| Platform distribution | Build adapters package shared runtime and governance files | `npm run build`; `npm test` | Implemented and verified |
 
 ## Host limits
 
