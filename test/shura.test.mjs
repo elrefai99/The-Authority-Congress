@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { assert, evaluateCompliance, fs, path } from './runtime-helpers.mjs';
 import { root, runtime, temp, run, assertRun, write, proposalBody, seedCongressRound, planBody, createProposal, transition, startCongress, voteFile, writeVotes, passCongress, prepareShoura, authorizeAuthority, runQaTest, qaLine, qaReport } from './runtime-helpers.mjs';
 
 test('consultations remain advisory and cannot alter voting panels', () => {
@@ -53,7 +54,7 @@ test('Presidential override cannot bypass an open security objection', () => {
   assertRun(objection, 0, 'security objection was not recorded');
   const result = run('override', id, '--stage', 'Shoura', '--original', 'BLOCKED', '--instruction', 'Continue', '--reason', 'Test blocked override', '--to', 'AUTHORITY');
   assertRun(result, 1, 'Presidential override bypassed an open security objection');
-  assert.match(result.stderr, /blocked by open security objections/);
+  assert.match(result.stderr, /blocked by open critical security or data-loss blockers/);
   assert.equal(JSON.parse(run('status', id).stdout).state.state, 'POSTPONED_SECURITY');
 });
 
@@ -87,11 +88,17 @@ test('security postponement preserves its round and requires a fresh completed C
   assert.equal(JSON.parse(tally.stdout).result, 'PASS');
   assertRun(run('state', id, '--to', 'SHOURA_REVIEW'), 1, 'unresolved security objection progressed to Shoura');
   const verifiedBy = JSON.parse(run('status', id).stdout).state.panels.shoura.find((agent) => agent !== 'security-reviewer');
-  const resolved = run('objection', id, 'resolve', 'OB-0001', '--resolution', 'The fresh Congress review verified the authorization change and rollback evidence.', '--ref', 'report/proposal-v1.md#Acceptance criteria', '--verified-by', verifiedBy);
+  const verificationFile = path.join('.lx-congress', 'records', 'proposals', id, 'shoura-verification.md');
+  const verification = `VERIFIED_BY: ${verifiedBy}\nOBJECTION_ID: OB-0001\nVERIFICATION: Fresh Congress vote reviewed; authorization remediation and rollback behavior independently verified against current evidence.\nEVIDENCE_REF: report/proposal-v1.md#Acceptance criteria\n`;
+  write(verificationFile, verification);
+  const resolved = run('objection', id, 'resolve', 'OB-0001', '--resolution', 'The fresh Congress review verified the authorization change and rollback evidence.', '--ref', 'report/proposal-v1.md#Acceptance criteria', '--verification-file', verificationFile, '--verified-by', verifiedBy);
   assertRun(resolved, 0, 'independent security remediation verification failed');
   state = JSON.parse(run('status', id).stdout).state;
   assert.equal(state.voteRecords.filter((item) => item.panel === 'congress').length, 2);
   assert.equal(state.voteRecords[1].roundId, freshRound.id);
+  write(verificationFile, `${verification}Tampered after verification.\n`);
+  assertRun(run('state', id, '--to', 'SHOURA_REVIEW'), 1, 'tampered Shoura verification reopened blocker incorrectly');
+  write(verificationFile, verification);
   assert.equal(transition(id, 'SHOURA_REVIEW'), 'SHOURA_REVIEW');
 });
 
@@ -103,7 +110,7 @@ test('workflow distinguishes Shoura revision from rejection and invalidates appr
   assert.equal(transition(id, 'SHOURA_REVIEW'), 'SHOURA_REVIEW');
   assertRun(run('round', id, 'shoura'), 0, 'Shoura round creation failed');
   const initialPlan = write('initial-plan-body.md', planBody());
-  assertRun(run('report', id, '--kind', 'plan', '--body-file', initialPlan), 0, 'initial Shoura plan creation failed');
+  assertRun(run('report', id, '--kind', 'plan', '--actor', 'architecture-reviewer', '--body-file', initialPlan), 0, 'initial Shoura plan creation failed');
   assert.equal(transition(id, 'SHOURA_VOTING'), 'SHOURA_VOTING');
   const shoura = JSON.parse(run('status', id).stdout).state.panels.shoura;
   const shouraDir = path.join('.lx-congress', 'records', 'proposals', id, 'shoura-votes');
@@ -114,7 +121,7 @@ test('workflow distinguishes Shoura revision from rejection and invalidates appr
   for (const state of ['SHOURA_RETURNED', 'REVISION_REQUIRED', 'CONGRESS_DELIBERATION'])
     assert.equal(transition(id, state), state);
   const body = write('proposal-v2-body.md', proposalBody());
-  const revision = run('report', id, '--kind', 'proposal', '--body-file', body, '--created-by', 'PRESIDENT', '--reason', 'Incorporate Shoura revision request');
+  const revision = run('report', id, '--kind', 'proposal', '--actor', 'PRESIDENT', '--body-file', body, '--created-by', 'PRESIDENT', '--reason', 'Incorporate Shoura revision request');
   assertRun(revision, 0, 'revision proposal creation failed');
   assert.equal(JSON.parse(revision.stdout).versionRecord.previousFile, `.lx-congress/records/proposals/${id}/report/proposal-v1.md`);
   assertRun(run('round', id, 'congress'), 0, 'revision Congress round creation failed');
@@ -132,7 +139,7 @@ test('workflow distinguishes Shoura revision from rejection and invalidates appr
   assertRun(run('round', id, 'shoura'), 0, 'Shoura could not review the revised proposal');
   assertRun(run('state', id, '--to', 'SHOURA_VOTING'), 1, 'Shoura reused a plan from the previous proposal version');
   const revisionPlan = write('revision-plan-body.md', planBody());
-  assertRun(run('report', id, '--kind', 'plan', '--body-file', revisionPlan), 0, 'revised Shoura plan creation failed');
+  assertRun(run('report', id, '--kind', 'plan', '--actor', 'architecture-reviewer', '--body-file', revisionPlan), 0, 'revised Shoura plan creation failed');
   transition(id, 'SHOURA_VOTING');
   const shouraVotes = JSON.parse(run('status', id).stdout).state.panels.shoura;
   const revisionShouraDir = writeVotes(id, 'revision-shoura-votes', shouraVotes, 'APPROVE', null, 2);
@@ -178,4 +185,29 @@ test('Shoura critical blockers require structured records, not self-reported tag
   write(path.join(selfReportedDir, 'security-reviewer.md'), voteFile('APPROVE') + 'BLOCKER[security]: unverified claim\n');
   const unverified = run('tally', secondId, '--panel', 'shoura', '--dir', selfReportedDir, '--objections', 'none');
   assert.equal(JSON.parse(unverified.stdout).result, 'PASS');
+});
+
+test('critical data-loss objection blocks progression, Presidential override, execution, and final delivery', () => {
+  const id = createProposal();
+  startCongress(id);
+  passCongress(id);
+  transition(id, 'SHOURA_REVIEW');
+  assertRun(run('round', id, 'shoura'), 0);
+  const opened = run('objection', id, 'open', '--by', 'security-reviewer', '--text', 'Concurrent rollback can irreversibly erase committed account records.', '--ref', 'report/proposal-v1.md#Risks', '--severity', 'critical', '--type', 'data-loss', '--remediation', 'Reassess rollback writes and independently verify preserved account records.');
+  assertRun(opened, 0, 'critical data-loss objection did not postpone workflow');
+  const objection = JSON.parse(opened.stdout);
+  const state = JSON.parse(run('status', id).stdout).state;
+  assert.equal(state.state, 'POSTPONED_SECURITY');
+  assert.equal(state.rounds.find((round) => round.id === objection.postponedRoundId).status, 'POSTPONED_SECURITY');
+  assert.ok(state.rounds.some((round) => round.id === objection.reassessmentRoundId && round.kind === 'congress'));
+  const blockedOverride = run('override', id, '--stage', 'Congress', '--original', 'REJECT', '--instruction', 'Continue', '--reason', 'Attempt to bypass data-loss blocker', '--to', 'SHOURA_REVIEW');
+  assertRun(blockedOverride, 1, 'Presidential override bypassed critical data-loss blocker');
+  assert.match(blockedOverride.stderr, /critical security or data-loss blockers/);
+  const context = {
+    state: { state: 'AUTHORITY', objections: [objection], proposalStatus: 'APPROVED', planStatus: 'APPROVED', approvals: { congress: { status: 'APPROVED' }, shoura: { status: 'APPROVED' } }, obligations: [] },
+    artifacts: { proposalExists: true, planExists: true, planApproved: true, congressAuthorized: true, shouraAuthorized: true, historyExists: true, shouraReviewExists: true, acceptanceCriteriaComplete: true },
+  };
+  assert.ok(evaluateCompliance('CONGRESS_ADVANCE', { ...context, state: { ...context.state, state: 'CONGRESS_VOTING' } }).failures.some((item) => item.ruleId === 'CG-BLOCKER-001'));
+  assert.ok(evaluateCompliance('EXECUTION', context).failures.some((item) => item.ruleId === 'CG-BLOCKER-003'));
+  assert.ok(evaluateCompliance('FINAL_CLOSURE', context).failures.some((item) => item.ruleId === 'CG-BLOCKER-004'));
 });

@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { assert, evaluateCompliance, fs, path } from './runtime-helpers.mjs';
 import { root, runtime, temp, run, assertRun, write, proposalBody, seedCongressRound, planBody, createProposal, transition, startCongress, voteFile, writeVotes, passCongress, prepareShoura, authorizeAuthority, runQaTest, qaLine, qaReport } from './runtime-helpers.mjs';
 
 test('compliance engine fails closed for missing constitutional evidence', () => {
@@ -10,7 +11,7 @@ test('compliance engine fails closed for missing constitutional evidence', () =>
   assert.equal(vote.status, 'BLOCKED');
   assert.ok(vote.failures.some((item) => item.ruleId === 'CG-CONGRESS-002'));
   const execution = evaluateCompliance('EXECUTION', { state: { state: 'AUTHORITY' } });
-  assert.equal(execution.status, 'BLOCKED');
+  assert.equal(execution.status, 'INVALID_STATE');
   assert.ok(execution.failures.some((item) => item.ruleId === 'CG-EXEC-002'));
   const members = ['a', 'b', 'c', 'd', 'e'];
   const validRound = (count) => ({
@@ -167,7 +168,7 @@ test('Arabic proposal evidence is retrieved and tallied', () => {
   const heading = 'Acceptance criteria';
   const claim = '\u064a\u062d\u0645\u064a \u0627\u0644\u0645\u0644\u062e\u0635 \u0628\u064a\u0627\u0646\u0627\u062a \u0627\u0644\u062d\u0633\u0627\u0628 \u0648\u064a\u062f\u0639\u0645 \u0627\u0644\u062a\u0631\u0627\u062c\u0639.';
   const proposal = write('arabic-proposal.md', proposalBody(claim));
-  assertRun(run('report', id, '--kind', 'proposal', '--body-file', proposal, '--created-by', 'PRESIDENT', '--reason', 'Add Arabic acceptance evidence'), 0);
+  assertRun(run('report', id, '--kind', 'proposal', '--actor', 'PRESIDENT', '--body-file', proposal, '--created-by', 'PRESIDENT', '--reason', 'Add Arabic acceptance evidence'), 0);
   startCongress(id);
   const agents = JSON.parse(run('status', id).stdout).state.panels.congress;
   const directory = path.join('.lx-congress', 'records', 'proposals', id, 'arabic-votes');
