@@ -8,20 +8,29 @@ For read-only audits, reviews, analysis, and advice, keep proposals, findings, v
 
 
 ```text
-idea.md                       the President's request, as given
-proposal-v1.md ...            consolidated plans (never overwritten)
-congress/round-01.md          stamped round report
-congress/round-01/{analysis,challenge,revise,vote}/<agent>.md   raw agent files
-shoura/review-01.md           stamped review report
-shoura/review-01/<agent>.md
-revisions/revision-01.md      objection resolution matrix
-authority/execution-plan.md, ownership.json, tasks/, progress-01.md, qa/logs/, qa-report.md, delivery-report.md
-presidential/decisions.md     every PRESIDENTIAL_OVERRIDE, append-only
-state.json                    current state, counters, panels
-history.md                    chronological decision history, append-only
-states/*.md                  full stage-end snapshots with UUIDv7 task ID, plan, role prompts and reports, votes, tasks, and execution references
-dispatches/*.md              exact persistent task, role prompt, and input content sent to each agent
+congress/
+  rounds/round-<n>.md          round record, decisions, and appended council report
+  agents/<agent-id>/round-<n>.md
+shoura/
+  rounds/round-<n>.md          round event record
+  agents/<agent-id>/round-<n>.md
+  reviews/review-<n>.md        Shoura review report
+report/
+  proposal-v<n>.md
+  authority-delivery-v<n>.md
+  final-review-v<n>.md
+plan/plan-<n>.md
+authority/
+  manager/task-<n>.md          assignment and manager task record
+  developers/<developer-id>/task-<n>.md
+  qa/report-<n>.md
+execution/<execution-id>.json captured command, output, result, and digest
+presidential/decisions.md      every override and blocked attempt, append-only
+state.json                     canonical current workflow state
+history.md                     chronological decisions and execution references, append-only
 ```
+
+The structure above is relative to `.lx-congress/records/proposals/<ID>/`. `state.json` remains the canonical source for workflow state and task status. Required Markdown reports preserve agent findings and provide the readable audit trail; execution JSON is the evidence source for captured command results. Round event records and presidential decisions remain supporting records. Do not create a second copy of any report when it already exists at its canonical path.
 
 After explicit Presidential authorization for file creation, persistent stage-based TAC workflows may use `lx.mjs` to create the proposal state, dispatch records, stage reports, and immutable snapshots needed for audit. A `start` reply approves only a stage handoff; it does not authorize files. In `READ_ONLY` mode, or without file authorization, keep all records in chat and do not run file-writing commands. A later transition reuses an authorized snapshot. Status is `new` on first entry to a governance group, `rereview` when that group returns, and `close` from the fifth completed review onward. Snapshot command output includes the full Markdown body for the chat. Congress questions and answers, agent reports, and vote totals are included. Never share one agent's report with another before the President explicitly approves. See [stage-snapshot.md](../../examples/stage-snapshot.md) for an example.
 

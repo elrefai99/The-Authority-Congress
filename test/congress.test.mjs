@@ -44,6 +44,7 @@ test('Congress question and analysis commands record round-scoped evidence', () 
   const id = createProposal();
   transition(id, 'CONGRESS_DELIBERATION');
   assertRun(run('round', id, 'congress'), 0, 'Congress discussion round failed');
+  assert.ok(fs.existsSync(path.join(temp, '.lx-congress', 'records', 'proposals', id, 'congress', 'rounds', 'round-01.md')));
   const agent = JSON.parse(run('status', id).stdout).state.panels.congress[0];
   const questions = write('congress-questions.md', 'QUESTION 1: Which API migration checks prove account data remains consistent during concurrent updates and rollback?\nREASON 1: The migration can race concurrent account writes.\nAFFECTS 1: Account data consistency acceptance check.\nQUESTION 2: How will rollback restore account state if concurrent API migration writes fail?\nREASON 2: Failed writes can corrupt rollback snapshots.\nAFFECTS 2: Recovery behavior acceptance check.\nQUESTION 3: What acceptance measure detects data loss?\nREASON 3: Undetected loss could pass superficial migration checks.\nAFFECTS 3: Data integrity verification.\n');
   const added = run('questions', id, 'add', '--agent', agent, '--body-file', questions);

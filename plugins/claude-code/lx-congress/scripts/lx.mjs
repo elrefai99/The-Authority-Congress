@@ -313,6 +313,43 @@ function appendHistory(id, actor, event) {
   const f = path.join(propDir(id), 'history.md');
   fs.appendFileSync(f, `- ${isoNow().iso} | ${actor} | ${event}\n`);
 }
+function taskReportPaths(id, task) {
+  const number = pad(task.reportNumber || 1);
+  return {
+    manager: path.join(propDir(id), 'authority', 'manager', `task-${number}.md`),
+    developer: path.join(propDir(id), 'authority', 'developers', task.owner, `task-${number}.md`),
+  };
+}
+function writeTaskReports(id, task) {
+  const files = taskReportPaths(id, task);
+  const assignment = [
+    `# Authority task ${task.id}`,
+    '',
+    `- Proposal version: ${task.proposalVersion}`,
+    `- Owner: ${task.owner}`,
+    `- Status: ${task.status}`,
+    `- Summary: ${task.summary}`,
+    `- Owned files: ${task.files.join(', ')}`,
+    `- Reported at: ${isoNow().iso}`,
+    '',
+  ].join('\n');
+  if (!fs.existsSync(files.manager)) writeNew(files.manager, `${assignment}\n## Manager assignment\n\nAssigned by authority-manager.\n`);
+  if (!fs.existsSync(files.developer)) writeNew(files.developer, `${assignment}\n## Developer work log\n\nTask assigned.\n`);
+  return files;
+}
+function appendTaskEvent(id, task, actor, event, details = '') {
+  const files = taskReportPaths(id, task);
+  const entry = `\n## ${event} — ${isoNow().iso}\n\n- Actor: ${actor}\n- Status: ${task.status}${details ? `\n- Details: ${details}` : ''}\n`;
+  for (const file of Object.values(files)) {
+    if (!fs.existsSync(file)) writeTaskReports(id, task);
+    fs.appendFileSync(file, entry);
+  }
+}
+function nextNumberedReport(directory, prefix) {
+  fs.mkdirSync(directory, { recursive: true });
+  const numbers = fs.readdirSync(directory).map((name) => name.match(new RegExp(`^${prefix}-(\\d+)\\.md$`))?.[1]).filter(Boolean).map(Number);
+  return path.join(directory, `${prefix}-${pad((numbers.length ? Math.max(...numbers) : 0) + 1)}.md`);
+}
 function repositoryStatus() {
   const result = spawnSync('git', ['status', '--porcelain', '--untracked-files=all'], { cwd: ROOT, encoding: 'utf8', shell: false, windowsHide: true });
   if (result.status !== 0) return null;
@@ -589,7 +626,7 @@ commands.new = ({ pos, flags }) => {
     .filter(Number.isFinite);
   const id = `LX-${year}-${pad((existing.length ? Math.max(...existing) : 0) + 1, 3)}`;
   const dir = path.join(PROPOSALS, id);
-    for (const sub of ['congress', 'shoura', 'revisions', 'authority', 'presidential', 'plan', 'consultations', 'report'])
+    for (const sub of ['congress/rounds', 'shoura/rounds', 'shoura/reviews', 'revisions', 'authority/manager', 'authority/developers', 'authority/qa', 'presidential', 'plan', 'consultations', 'report'])
     fs.mkdirSync(path.join(dir, sub), { recursive: true });
   const now = isoNow();
   const st = {
@@ -1075,9 +1112,10 @@ commands.task = ({ pos, flags }) => {
     const owned = st.tasks.flatMap((task) => task.files.map((file) => path.resolve(ROOT, file)));
     const conflicts = normalizedFiles.filter((file) => owned.some((existing) => withinPath(file, existing) || withinPath(existing, file)));
     if (conflicts.length) die(`file ownership overlaps: ${conflicts.join(', ')}`);
-    const task = { id: nextId, owner, summary, files, proposalVersion: st.version, status: 'PENDING', retries: 0, executionIds: [] };
+    const task = { id: nextId, owner, summary, files, reportNumber: st.tasks.length + 1, proposalVersion: st.version, status: 'PENDING', retries: 0, executionIds: [] };
     st.tasks.push(task);
     writeState(id, st);
+    writeTaskReports(id, task);
     appendHistory(id, 'runtime', `task created: ${nextId} (${owner})`);
     return out(task);
   }
@@ -1115,6 +1153,7 @@ commands.task = ({ pos, flags }) => {
     task.failure = reason;
   } else die('usage: task <ID> add|start|complete|verify|fail|retry <task-id> [options]');
   writeState(id, st);
+  appendTaskEvent(id, task, actor, action.toUpperCase(), flags.execution ? `Execution ${flags.execution}` : task.failure || '');
   appendHistory(id, 'runtime', `task ${taskId}: ${task.status}`);
   out(task);
 };
@@ -1175,6 +1214,7 @@ commands.report = async ({ pos, flags }) => {
   };
   let file;
   let versionRecord = null;
+  let appendReport = false;
   if (kind === 'idea') file = path.join(dir, 'report', 'idea.md');
   else if (kind === 'proposal') {
     if (String(flags.actor || '') !== 'PRESIDENT') die('only PRESIDENT may create or revise the Proposal');
@@ -1225,10 +1265,12 @@ commands.report = async ({ pos, flags }) => {
     file = path.join(dir, 'dispatches', `${slug(flags.stage)}-${slug(flags.round || '01')}-${slug(agents[0])}.md`);
   } else if (kind === 'congress') {
     if (!st.counters.congress) die('run "round <id> congress" first');
-    file = path.join(dir, 'congress', `round-${N(st.counters.congress)}.md`);
+    file = roundRecordPath(id, latestRound(st, 'congress'));
+    appendReport = true;
   } else if (kind === 'shoura') {
     if (!st.counters.shoura) die('run "round <id> shoura" first');
-    file = path.join(dir, 'shoura', `review-${N(st.counters.shoura)}.md`);
+    file = path.join(dir, 'shoura', 'reviews', `review-${N(st.counters.shoura)}.md`);
+    appendReport = true;
   } else if (kind === 'revision') {
     if (!st.counters.revision) die('run "round <id> revision" first');
     file = path.join(dir, 'revisions', `revision-${N(st.counters.revision)}.md`);
@@ -1249,11 +1291,22 @@ commands.report = async ({ pos, flags }) => {
       die('Shoura plan acceptance criteria must exactly match the current approved Proposal');
     file = path.join(dir, 'plan', `plan-${N(st.counters.shoura)}.md`);
   }
-  else if (kind === 'qa') file = singleton('authority', 'qa-report');
-  else if (kind === 'delivery') file = singleton('authority', 'delivery-report');
+  else if (kind === 'qa') file = nextNumberedReport(path.join(dir, 'authority', 'qa'), 'report');
+  else if (kind === 'delivery') {
+    if (st.state !== 'PRESIDENT_ACCEPTANCE') die('delivery reports can only be created during PRESIDENT_ACCEPTANCE');
+    file = path.join(dir, 'report', `authority-delivery-v${st.version}.md`);
+  }
   else die(`unknown kind "${kind}"`);
   const versionMetadata = versionRecord ? `\n\n## Version metadata\n\n- Version: ${versionRecord.version}\n- Previous version: ${versionRecord.previousVersion || 'none'}\n- Previous artifact: ${versionRecord.previousFile || 'none'}\n- Created by: ${versionRecord.createdBy}\n- Reason: ${versionRecord.reason}\n- Created at: ${versionRecord.createdAt}\n` : '';
-  writeNew(file, header(st, kind, flags, rel(file)) + body.replace(/^\s*\n/, '') + versionMetadata);
+  const reportContent = kind === 'qa'
+    ? body.replace(/^\s*\n/, '')
+    : header(st, kind, flags, rel(file)) + body.replace(/^\s*\n/, '') + versionMetadata;
+  if (appendReport) {
+    const round = latestRound(st, kind);
+    if (!fs.existsSync(file)) createRoundRecord(id, round);
+    if (fs.readFileSync(file, 'utf8').includes('## Council report')) die(`Council report already exists for round ${round.number}`);
+    fs.appendFileSync(file, `\n## Council report\n\n${reportContent}`);
+  } else writeNew(file, reportContent);
   if (kind === 'proposal') {
     versionRecord.digest = createHash('sha256').update(fs.readFileSync(file)).digest('hex');
     writeState(id, st);
@@ -1281,6 +1334,8 @@ commands.review = ({ pos, flags }) => {
   const criteria = acceptance.split(/\r?\n/).map((line) => line.match(/^\s*[-*]\s+(.+)$/)?.[1]?.trim()).filter(Boolean);
   if (!criteria.length) die('approved Proposal must list acceptance criteria as bullets for final review');
   const allowed = new Set(['IMPLEMENTED', 'PARTIALLY_IMPLEMENTED', 'NOT_IMPLEMENTED', 'FAILED_VERIFICATION', 'NOT_APPLICABLE']);
+  const file = path.join(propDir(id), 'report', `final-review-v${st.version}.md`);
+  if (fs.existsSync(file)) die(`final review already exists for Proposal version ${st.version}`);
   const reviewers = [];
   const rows = [];
   for (const agentId of st.panels.shoura) {
@@ -1295,10 +1350,22 @@ commands.review = ({ pos, flags }) => {
     const missing = criteria.filter((criterion) => !reported.has(criterion) || !allowed.has(reported.get(criterion).status) || reported.get(criterion).evidence.length < 5);
     if (missing.length) die(`${agentId} review lacks a valid result and evidence for: ${missing.join('; ')}`);
     const summary = Object.fromEntries(requiredSections.map((section) => [section, body.match(new RegExp(`^${section}:\\s*(.+)$`, 'im'))?.[1]?.trim() || '']));
-    reviewers.push({ agentId, report: rel(source), digest: createHash('sha256').update(body).digest('hex'), summary });
+    const agentReport = path.join(propDir(id), 'shoura', 'agents', agentId, `round-${pad(st.counters.shoura)}.md`);
+    reviewers.push({ agentId, report: rel(agentReport), sourceReport: rel(source), summary, body });
     for (const criterion of criteria) rows.push({ criterion, reviewer: agentId, ...reported.get(criterion) });
   }
-  const file = path.join(propDir(id), 'shoura', `implementation-review-v${st.version}.md`);
+  for (const reviewer of reviewers) {
+    const file = path.resolve(ROOT, reviewer.report);
+    if (fs.existsSync(file) && fs.readFileSync(file, 'utf8').includes('## Implementation review'))
+      die(`${reviewer.agentId} implementation review already exists for this Shoura round`);
+  }
+  for (const reviewer of reviewers) {
+    const file = path.resolve(ROOT, reviewer.report);
+    const section = `\n## Implementation review\n\n${reviewer.body.trim()}\n`;
+    if (fs.existsSync(file)) fs.appendFileSync(file, section);
+    else writeNew(file, `# Shoura implementation review: ${reviewer.agentId}\n${section}`);
+    reviewer.digest = createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+  }
   const body = [
     `# Independent Shoura implementation review: ${id}`,
     '',
@@ -1327,7 +1394,7 @@ commands.review = ({ pos, flags }) => {
     status: allImplemented ? 'VERIFIED' : 'PARTIALLY_IMPLEMENTED',
     proposalVersion: st.version,
     file: rel(file),
-    reviewers,
+    reviewers: reviewers.map(({ body: _body, ...reviewer }) => reviewer),
     criteria: rows,
     recordedAt: isoNow().iso,
   };
@@ -1412,7 +1479,7 @@ function writeVoteReports(id, st, panel, record, voteDir) {
     const specialty = fs.existsSync(roleFile) ? fs.readFileSync(roleFile, 'utf8').match(/^#\s+(.+)$/m)?.[1]?.trim() || agentId : agentId;
     const file = panel === 'congress'
       ? path.join(propDir(id), 'congress', 'agents', agentId, `round-${pad(record.round)}.md`)
-      : path.join(propDir(id), 'shoura', 'agents', agentId, `review-${pad(record.round)}.md`);
+      : path.join(propDir(id), 'shoura', 'agents', agentId, `round-${pad(record.round)}.md`);
     const body = [
       `# Independent report: ${agentId}`,
       '',
@@ -1439,6 +1506,24 @@ function writeVoteReports(id, st, panel, record, voteDir) {
     ].join('\n');
     if (!fs.existsSync(file)) writeNew(file, body);
     reports.push(rel(file));
+  }
+  if (panel === 'shoura') {
+    const reviewFile = path.join(propDir(id), 'shoura', 'reviews', `review-${pad(record.round)}.md`);
+    const tally = [
+      `\n## Tally ${record.recordedAt}`,
+      '',
+      `- Round ID: ${record.roundId}`,
+      `- Proposal version: ${record.proposalVersion}`,
+      `- Plan: ${st.planPath || 'missing'}`,
+      `- Result: ${record.result}`,
+      `- Explicit approvals: ${record.approved}/4`,
+      `- Votes: ${Object.entries(record.votes).map(([agent, vote]) => `${agent}=${vote}`).join(', ')}`,
+      '- Independent agent reports:',
+      ...reports.map((report) => `  - ${report}`),
+      '',
+    ].join('\n');
+    if (fs.existsSync(reviewFile)) fs.appendFileSync(reviewFile, tally);
+    else writeNew(reviewFile, `# Shoura review record: ${id}\n${tally}`);
   }
   return reports;
 }
@@ -1769,6 +1854,7 @@ commands.run = ({ pos, flags }) => {
     if (result.status !== 0 && st.state === 'AUTHORITY') task.status = 'FAILED';
   }
   writeState(id, st);
+  if (taskId) appendTaskEvent(id, st.tasks.find((item) => item.id === taskId), actorRole, 'EXECUTION', `${record.status} (exit ${record.exitCode}); evidence ${rel(file)}`);
   record.error = record.error || null;
   appendExecutionHistory(id, { ...record, file: rel(file), error: result.error?.message || null, stderr: result.stderr || '' });
   out({ id: recordId, file: rel(file), digest: storedDigest, status: record.status, exitCode: result.status, signal: result.signal });
@@ -1899,20 +1985,47 @@ commands.check = ({ pos, flags }) => {
     if (!r.ok) bad = true;
     results.push(r);
   }
-  out({ ok: !bad, results });
   if (flags.qa && flags.id) {
     const st = readState(String(flags.id));
     st.qaRecords ||= [];
+    const qaRunNumber = st.qaRecords.length + 1;
+    const qaDir = path.join(propDir(String(flags.id)), 'authority', 'qa');
+    const qaFiles = results.map((result) => {
+      const source = path.resolve(ROOT, result.file);
+      const sourceName = path.basename(source);
+      const sourceIsCanonical = withinPath(source, qaDir) && /^report-\d+\.md$/.test(sourceName);
+      const report = sourceIsCanonical ? source : nextNumberedReport(qaDir, 'report');
+      const checks = [
+        '',
+        `## Runtime verification ${qaRunNumber}`,
+        '',
+        `- Decision: ${result.decision || 'FAIL'}`,
+        `- Validation: ${result.ok ? 'PASS' : 'FAIL'}`,
+        `- Source report: ${result.file}`,
+        `- Verified commands: ${result.commands ?? 0}`,
+        `- Acceptance criteria: ${result.criteria ?? 0}`,
+        `- Problems: ${result.problems.length ? result.problems.join('; ') : 'none'}`,
+        `- Recorded at: ${isoNow().iso}`,
+        '',
+      ].join('\n');
+      if (!sourceIsCanonical) {
+        const sourceText = fs.existsSync(source) ? fs.readFileSync(source, 'utf8').trimEnd() : 'QA report source is missing.';
+        writeNew(report, `${sourceText}\n${checks}`);
+      } else fs.appendFileSync(report, `\n${checks}`);
+      result.report = rel(report);
+      return { file: result.report, sourceFile: result.file, ok: result.ok };
+    });
     st.qaRecords.push({
       result: !bad && results.every((result) => result.decision === 'PASS') ? 'PASS' : 'FAIL',
       proposalVersion: st.version,
-      files: results.map(({ file, ok }) => ({ file, ok })),
+      files: qaFiles,
       acceptanceCriteria: results.flatMap((result) => result.acceptanceCriteria || []),
       recordedAt: isoNow().iso,
     });
     writeState(String(flags.id), st);
     appendHistory(String(flags.id), 'runtime', `QA validation: ${st.qaRecords.at(-1).result}`);
   }
+  out({ ok: !bad, results });
   if (bad) process.exitCode = 1;
 };
 

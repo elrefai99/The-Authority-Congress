@@ -47,6 +47,9 @@ test('runtime execution records real QA output and rejects failed checks', () =>
   );
   const result = run('check', 'qa-fail.md', '--qa', '--id', id);
   assertRun(result, 1, 'QA with a failed command unexpectedly passed');
+  const failedQaFile = path.join(temp, '.lx-congress', 'records', 'proposals', id, 'authority', 'qa', 'report-01.md');
+  assert.ok(fs.existsSync(failedQaFile), 'QA report was not persisted to the governance structure');
+  assert.match(fs.readFileSync(failedQaFile, 'utf8'), /Runtime verification/);
   assert.equal(JSON.parse(run('status', id).stdout).state.qaRecords[0].result, 'FAIL');
   transition(id, 'QA_FAILED');
   transition(id, 'AUTHORITY');
@@ -155,6 +158,9 @@ test('The Authority enforces its six roles, task ownership, and independent QA a
   assert.equal(Object.values(authority).flat().length, 6);
   assertRun(run('task', id, 'add', '--actor', 'developer-1', '--task-id', 'T-INVALID', '--owner', 'developer-1', '--text', 'Implement assigned work and verify acceptance evidence.', '--files', 'src/invalid.mjs'), 1, 'Developer changed task ownership');
   assertRun(run('task', id, 'add', '--actor', 'authority-manager', '--task-id', 'T-1', '--owner', 'developer-1', '--text', 'Implement assigned work and verify acceptance evidence.', '--files', 'src/owned.mjs'), 0);
+  const taskRecordRoot = path.join(temp, '.lx-congress', 'records', 'proposals', id);
+  assert.ok(fs.existsSync(path.join(taskRecordRoot, 'authority', 'manager', 'task-01.md')));
+  assert.ok(fs.existsSync(path.join(taskRecordRoot, 'authority', 'developers', 'developer-1', 'task-01.md')));
   assertRun(run('task', id, 'start', 'T-1', '--actor', 'authority-manager'), 1, 'Manager started implementation task');
   assertRun(run('task', id, 'start', 'T-1', '--actor', 'developer-2'), 1, 'another Developer took task ownership');
   assertRun(run('task', id, 'start', 'T-1', '--actor', 'developer-1'), 0);
@@ -212,10 +218,12 @@ test('final completion requires interactive Presidential acceptance', () => {
   for (const member of JSON.parse(run('status', id).stdout).state.panels.shoura)
     write(path.join(reviewRoot, `${member}.md`), `DECISION: VERIFIED\nIMPLEMENTED: All acceptance criteria pass recorded QA.\nNOT_IMPLEMENTED: None.\nPARTIALLY_IMPLEMENTED: None.\nDEVIATIONS: None.\nFAILED_TESTS: None.\nEVIDENCE: Delivery report and passing QA record.\nREMAINING_RISKS: Runtime cannot authenticate local report authors.\nREQUIRED_CORRECTIONS: None.\nFINAL_RECOMMENDATION: Accept implementation.\n${criteria.map((criterion) => `| ${criterion} | IMPLEMENTED | Evidence: delivery report and passing QA |`).join('\n')}\n`);
   assertRun(run('review', id, '--dir', reviewRoot), 0, 'independent Shoura implementation review failed');
+  assert.ok(fs.existsSync(path.join(temp, '.lx-congress', 'records', 'proposals', id, 'report', 'final-review-v1.md')));
   assert.equal(transition(id, 'PRESIDENT_ACCEPTANCE'), 'PRESIDENT_ACCEPTANCE');
   const delivery = write('delivery.md', 'Implementation task completed. QA ran the recorded passing command. Presidential acceptance remains pending.\n');
   const report = run('report', id, '--kind', 'delivery', '--body-file', delivery);
   assertRun(report, 0, 'final delivery report failed');
+  assert.equal(JSON.parse(report.stdout).file, `.lx-congress/records/proposals/${id}/report/authority-delivery-v1.md`);
   assert.ok(fs.existsSync(path.join(temp, JSON.parse(report.stdout).file)));
   assertRun(run('state', id, '--to', 'COMPLETED'), 1, 'completion without acceptance passed');
   assertRun(run('state', id, '--to', 'COMPLETED', '--acceptance', 'ACCEPT', '--actor', 'PRESIDENT'), 1, 'caller-supplied acceptance passed without a console');

@@ -145,6 +145,8 @@ test('workflow distinguishes Shoura revision from rejection and invalidates appr
   const revisionShouraDir = writeVotes(id, 'revision-shoura-votes', shouraVotes, 'APPROVE', null, 2);
   const shouraTally = run('tally', id, '--panel', 'shoura', '--dir', revisionShouraDir, '--objections', 'none');
   assert.equal(JSON.parse(shouraTally.stdout).result, 'PASS', shouraTally.stdout);
+  assert.ok(fs.existsSync(path.join(temp, '.lx-congress', 'records', 'proposals', id, 'shoura', 'reviews', 'review-02.md')));
+  assert.ok(fs.existsSync(path.join(temp, '.lx-congress', 'records', 'proposals', id, 'shoura', 'agents', shouraVotes[0], 'round-02.md')));
   transition(id, 'SHOURA_APPROVED');
   transition(id, 'AUTHORITY');
   assert.equal(JSON.parse(run('status', id).stdout).state.state, 'AUTHORITY');

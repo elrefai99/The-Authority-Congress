@@ -104,7 +104,7 @@ export function evaluateCompliance(action, context = {}) {
     if (!artifacts.historyExists)
       failures.push(failure('CG-CLOSE-001', 'execution history exists', 'history.md', 'Final closure requires execution history.', 'Record execution steps and results.'));
     if (!artifacts.shouraReviewExists)
-      failures.push(failure('CG-CLOSE-002', 'independent Shoura implementation review exists', 'shoura/review-<n>.md', 'Final closure requires Shoura’s independent implementation review.', 'Record the final Shoura review.'));
+      failures.push(failure('CG-CLOSE-002', 'independent Shoura implementation review exists', 'report/final-review-v<n>.md', 'Final closure requires Shoura’s independent implementation review.', 'Record the final Shoura review.'));
     if (!artifacts.acceptanceCriteriaComplete)
       failures.push(failure('CG-CLOSE-003', 'all acceptance criteria have results', 'qa/acceptance', 'At least one acceptance criterion has no verified result.', 'Record a result and evidence for every criterion.'));
     if ((state?.obligations || []).some((item) => item.status !== 'COMPLETED'))
