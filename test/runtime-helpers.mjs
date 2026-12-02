@@ -62,7 +62,7 @@ const createProposal = (tier = 'complex') => {
   assertRun(created, 0, 'proposal creation failed');
   const id = JSON.parse(created.stdout).id;
   const body = write('proposal-body.md', proposalBody());
-  const proposal = run('report', id, '--kind', 'proposal', '--body-file', body);
+  const proposal = run('report', id, '--kind', 'proposal', '--actor', 'PRESIDENT', '--body-file', body);
   assertRun(proposal, 0, 'proposal version creation failed');
   return id;
 };
@@ -97,7 +97,7 @@ const prepareShoura = (id) => {
   transition(id, 'SHOURA_REVIEW');
   assertRun(run('round', id, 'shoura'), 0, 'Shoura round creation failed');
   const body = write('plan-body.md', planBody());
-  assertRun(run('report', id, '--kind', 'plan', '--body-file', body), 0, 'Shoura plan creation failed');
+  assertRun(run('report', id, '--kind', 'plan', '--actor', 'architecture-reviewer', '--body-file', body), 0, 'Shoura plan creation failed');
   transition(id, 'SHOURA_VOTING');
 };
 const authorizeAuthority = (id, directory = 'shoura-votes') => {
@@ -109,9 +109,11 @@ const authorizeAuthority = (id, directory = 'shoura-votes') => {
   transition(id, 'SHOURA_APPROVED');
   transition(id, 'AUTHORITY');
 };
-const runQaTest = (id, file = 'qa.test.mjs') => {
+const runQaTest = (id, file = 'qa.test.mjs', task = null) => {
   const testFile = write(file, "import test from 'node:test'; import assert from 'node:assert/strict'; test('runtime test', () => assert.equal(1 + 1, 2));\n");
-  return run('run', id, '--command', process.execPath, '--args', JSON.stringify(['--test', testFile]));
+  const args = ['run', id, '--actor', 'qa-engineer', '--command', process.execPath, '--args', JSON.stringify(['--test', testFile])];
+  if (task) args.push('--task', task);
+  return run(...args);
 };
 const qaLine = (id, record) => {
   const execution = JSON.parse(fs.readFileSync(path.join(temp, record.file), 'utf8'));

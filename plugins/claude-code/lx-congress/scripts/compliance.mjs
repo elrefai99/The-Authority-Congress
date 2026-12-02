@@ -16,12 +16,14 @@ export function evaluateCompliance(action, context = {}) {
   if (action === 'CONGRESS_ADVANCE') {
     if (artifacts.congressAuthorized !== true)
       failures.push(failure('CG-CONGRESS-008', 'Congress result is authorized for Shoura review', 'approvals.congress', 'No current Congress approval or valid presidential override authorizes Shoura review.', 'Record a valid Congress approval or override.'));
-    const activeSecurity = (state?.objections || []).filter((item) => item.type === 'security' && item.status === 'OPEN');
-    if (activeSecurity.length)
-      failures.push(failure('CG-SECURITY-003', 'no active security objection', 'objections', `Open security objections block progression: ${activeSecurity.map((item) => item.id).join(', ')}.`, 'Complete a fresh reassessment and independently verify remediation.'));
+    const blockers = (state?.objections || []).filter((item) => item.status === 'OPEN' && (item.type === 'security' || (item.type === 'data-loss' && item.severity === 'critical')));
+    if (blockers.length)
+      failures.push(failure('CG-BLOCKER-001', 'no open critical security or data-loss blocker', 'objections', `Open critical blockers prevent progression: ${blockers.map((item) => item.id).join(', ')}.`, 'Complete a fresh Congress reassessment and independent Shoura verification.'));
   }
 
   if (action === 'CONGRESS_VOTE') {
+    if (!artifacts.proposalExists)
+      failures.push(failure('CG-CONGRESS-010', 'current Proposal integrity is valid', 'proposal-v<n>.md', 'Congress voting is blocked because the current Proposal is missing or has changed since version creation.', 'Restore the versioned Proposal artifact and its recorded digest.'));
     if (panel.congress?.length !== 5)
       failures.push(failure('CG-CONGRESS-001', 'five configured Congress members', 'governance.json', 'Congress must have exactly five voting members.', 'Restore the five-member Congress roster.', 'INVALID_STATE'));
     for (const agent of panel.congress || []) {
@@ -61,12 +63,15 @@ export function evaluateCompliance(action, context = {}) {
       failures.push(failure('CG-SHOURA-007', 'Congress authorization is backed by its vote or override record', 'approvals.congress', 'Congress authorization has no matching, current decision record.', 'Restore a valid Congress vote or recorded override.'));
     if (artifacts.finalVoteRequired && (!artifacts.latestVote || artifacts.latestVote.result !== 'PASS' || artifacts.latestVote.approved !== 4))
       failures.push(failure('CG-SHOURA-005', 'four explicit approvals exist', 'voteRecords', 'Shoura requires four explicit approvals in the current round.', 'Obtain and record all four Shoura approvals.'));
-    const activeSecurity = (state?.objections || []).filter((item) => item.type === 'security' && item.status === 'OPEN');
-    if (activeSecurity.length)
-      failures.push(failure('CG-SECURITY-001', 'no active security objection', 'objections', `Open security objections block Shoura finalization: ${activeSecurity.map((item) => item.id).join(', ')}.`, 'Independently verify remediation and close each objection.'));
+    const blockers = (state?.objections || []).filter((item) => item.status === 'OPEN' && (item.type === 'security' || (item.type === 'data-loss' && item.severity === 'critical')));
+    if (blockers.length)
+      failures.push(failure('CG-BLOCKER-002', 'no open critical security or data-loss blocker', 'objections', `Open critical blockers prevent Shoura finalization: ${blockers.map((item) => item.id).join(', ')}.`, 'Independently verify remediation and close each blocker.'));
   }
 
   if (action === 'EXECUTION') {
+    const authority = state?.panels?.authority;
+    if (authority?.manager !== 'authority-manager' || authority?.qa !== 'qa-engineer' || !Array.isArray(authority.developers) || authority.developers.length !== 4 || new Set(authority.developers).size !== 4 || authority.developers.some((agent) => !/^developer-[1-4]$/.test(agent)))
+      failures.push(failure('CG-AUTHORITY-001', 'Authority roster has one Manager, four distinct Developers, and one QA Engineer', 'state.json:panels.authority', 'Execution is blocked because Authority roles or ownership roster are incomplete.', 'Restore the exact six-role Authority roster.', 'INVALID_STATE'));
     if (!artifacts.proposalExists)
       failures.push(failure('CG-EXEC-001', 'proposal exists', 'proposal-v<n>.md', 'Execution requires an existing proposal.', 'Create a proposal before execution.'));
     if (!artifacts.planExists)
@@ -80,15 +85,22 @@ export function evaluateCompliance(action, context = {}) {
     for (const council of ['congress', 'shoura'])
       if (!['APPROVED', 'PRESIDENT_OVERRIDE'].includes(state?.approvals?.[council]?.status) || artifacts[`${council}Authorized`] !== true)
         failures.push(failure(`CG-EXEC-00${council === 'congress' ? 3 : 4}`, `${council} authorization exists`, 'approvals', `${council} has neither approval nor a recorded override.`, `Obtain ${council} approval or a valid Presidential override.`));
-    const activeSecurity = (state?.objections || []).filter((item) => item.type === 'security' && item.status === 'OPEN');
-    if (activeSecurity.length)
-      failures.push(failure('CG-SECURITY-002', 'no active security objection', 'objections', `Execution is blocked by open security objections: ${activeSecurity.map((item) => item.id).join(', ')}.`, 'Independently verify remediation and close each objection.'));
+    const blockers = (state?.objections || []).filter((item) => item.status === 'OPEN' && (item.type === 'security' || (item.type === 'data-loss' && item.severity === 'critical')));
+    if (blockers.length)
+      failures.push(failure('CG-BLOCKER-003', 'no open critical security or data-loss blocker', 'objections', `Execution is blocked by open critical blockers: ${blockers.map((item) => item.id).join(', ')}.`, 'Independently verify remediation and close each blocker.'));
     const outstanding = (state?.obligations || []).filter((item) => item.status !== 'COMPLETED');
     if (outstanding.length)
       failures.push(failure('CG-EXEC-005', 'no unresolved mandatory conditions', 'obligations', `${outstanding.length} required Council obligation(s) remain open.`, 'Complete each obligation or keep execution blocked.'));
   }
 
   if (action === 'FINAL_CLOSURE') {
+    if (!artifacts.proposalExists || !artifacts.congressAuthorized)
+      failures.push(failure('CG-CLOSE-005', 'current Proposal and Congress authorization are intact', 'proposal-v<n>.md', 'Final delivery requires an intact authorized Proposal.', 'Restore the Proposal version and its matching Congress decision.'));
+    if (!artifacts.planExists || !artifacts.planApproved || !artifacts.shouraAuthorized)
+      failures.push(failure('CG-CLOSE-006', 'current Plan and Shoura authorization are intact', 'plan/plan-<n>.md', 'Final delivery requires the exact authorized Plan version.', 'Restore the Plan version and its matching Shoura decision.'));
+    const blockers = (state?.objections || []).filter((item) => item.status === 'OPEN' && (item.type === 'security' || (item.type === 'data-loss' && item.severity === 'critical')));
+    if (blockers.length)
+      failures.push(failure('CG-BLOCKER-004', 'no open critical security or data-loss blocker', 'objections', `Final delivery is blocked by open critical blockers: ${blockers.map((item) => item.id).join(', ')}.`, 'Independently verify remediation and close each blocker.'));
     if (!artifacts.historyExists)
       failures.push(failure('CG-CLOSE-001', 'execution history exists', 'history.md', 'Final closure requires execution history.', 'Record execution steps and results.'));
     if (!artifacts.shouraReviewExists)
@@ -97,6 +109,8 @@ export function evaluateCompliance(action, context = {}) {
       failures.push(failure('CG-CLOSE-003', 'all acceptance criteria have results', 'qa/acceptance', 'At least one acceptance criterion has no verified result.', 'Record a result and evidence for every criterion.'));
     if ((state?.obligations || []).some((item) => item.status !== 'COMPLETED'))
       failures.push(failure('CG-CLOSE-004', 'all obligations are tracked to completion', 'obligations', 'Outstanding Council obligations remain.', 'Complete or explicitly track each remaining obligation.'));
+    if ((state?.tasks || []).some((item) => item.status !== 'COMPLETED'))
+      failures.push(failure('CG-CLOSE-007', 'every implementation task has independent QA verification', 'tasks', 'One or more Developer tasks remain unverified.', 'Complete task verification with QA execution evidence.'));
   }
 
   const status = failures.some((item) => item.status === 'INVALID_STATE') ? 'INVALID_STATE' : failures.length ? 'BLOCKED' : 'PASS';

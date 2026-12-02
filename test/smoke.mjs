@@ -44,8 +44,11 @@ const listFiles = (directory, base = directory) =>
 
 assert.equal(roles.filter((role) => role.authority === 'congress').length, 5);
 assert.equal(roles.filter((role) => role.authority === 'shoura').length, 4);
-assert.equal(roles.filter((role) => role.authority === 'authority').length, 3);
-assert.equal(roles.filter((role) => role.id === 'developer').length, 1);
+assert.equal(roles.filter((role) => role.authority === 'authority').length, 6);
+assert.deepEqual(roles.filter((role) => /^developer-[1-4]$/.test(role.id)).map((role) => role.id).sort(), ['developer-1', 'developer-2', 'developer-3', 'developer-4']);
+assert.equal(roles.filter((role) => role.authority === 'authority' && role.id === 'authority-manager').length, 1);
+assert.equal(roles.filter((role) => role.authority === 'authority' && role.id === 'qa-engineer').length, 1);
+assert.deepEqual(Object.values(governance.tiers).map((tier) => tier.developers), [4, 4, 4]);
 for (const tier of Object.values(governance.tiers)) {
   assert.equal(tier.congress.length, 5);
   assert.equal(tier.congressThreshold, 3);

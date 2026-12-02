@@ -4,9 +4,9 @@ Classify before invoking any agent, show the classification and the panel to the
 
 | Tier | Typical work | Congress | Shoura | Authority |
 |---|---|---|---|---|
-| simple | typo, isolated bug fix, small config change | all 5; 3 of 5 | all 4; unanimous 4 of 4 | Manager, 1 developer, QA |
-| medium | API endpoint, small feature, change inside an existing module | all 5; 3 of 5 | all 4; unanimous 4 of 4 | manager, 2 developers, QA |
-| complex (full) | architecture change, major feature, database migration, security-sensitive work, cross-module change, major performance work | all 5; 3 of 5 | all 4; unanimous 4 of 4 | 1 manager, exactly 4 developers, 1 QA (6 total) |
+| simple | typo, isolated bug fix, small config change | all 5; 3 of 5 | all 4; unanimous 4 of 4 | 1 manager, 4 separate developers, 1 QA (6 total) |
+| medium | API endpoint, small feature, change inside an existing module | all 5; 3 of 5 | all 4; unanimous 4 of 4 | 1 manager, 4 separate developers, 1 QA (6 total) |
+| complex (full) | architecture change, major feature, database migration, security-sensitive work, cross-module change, major performance work | all 5; 3 of 5 | all 4; unanimous 4 of 4 | 1 manager, 4 separate developers, 1 QA (6 total) |
 
 Rules:
 - In a complex (full) workflow, never silently skip a mandatory stage.

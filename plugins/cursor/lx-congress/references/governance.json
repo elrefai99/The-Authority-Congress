@@ -18,7 +18,7 @@
         "feasibility-reviewer"
       ],
       "shouraThreshold": 4,
-      "developers": 1
+      "developers": 4
     },
     "medium": {
       "congress": [
@@ -36,7 +36,7 @@
         "feasibility-reviewer"
       ],
       "shouraThreshold": 4,
-      "developers": 2
+      "developers": 4
     },
     "complex": {
       "congress": [

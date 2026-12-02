@@ -51,14 +51,14 @@ The orchestrator presents the ten questions in chat and waits for the President'
 | Step | Agent | MODE | INPUTS | OUTPUT_FILE |
 |---|---|---|---|---|
 | Plan | authority-manager | PLAN | approved plan path, repo | `RP/authority/execution-plan-draft.md` and `RP/authority/ownership.json` |
-| Develop | exactly 4 separate developer instances in full workflow (parallel when ownership is disjoint) | n/a | one distinct task each, `RP/authority/ownership.json` row, plan path, execution plan path | `RP/authority/tasks/<TASK-ID>.md` |
+| Develop | `developer-1`, `developer-2`, `developer-3`, `developer-4` | n/a | one distinct task each, `RP/authority/ownership.json` row, plan path, execution plan path | `RP/authority/tasks/<TASK-ID>.md` |
 | Integrate | authority-manager | INTEGRATION_REVIEW | developer report paths | `RP/authority/integration-<NN>.md` |
 | QA | qa-engineer | n/a | approved plan version, acceptance criteria, implementation diff, developer report paths; run checks through `lx.mjs run <ID> --command <program> --args <JSON-array>` | `RP/authority/qa/qa-<NN>.md` |
 | Fix | developer (per defect owner) | n/a | defect lines, task ownership | `RP/authority/tasks/<TASK-ID>-fix-<NN>.md` |
 | Final review | authority-manager | FINAL_REVIEW | final diff scope, QA file | `RP/authority/final-review.md` |
 | Delivery | authority-manager | DELIVERY_REPORT | progress, QA, review paths, template path | `RP/authority/delivery-draft.md` |
 
-The Authority Manager registers each plan task with `lx.mjs task <ID> add`, including its unique file ownership. Developers start tasks before execution. Use `lx.mjs run <ID> --task <TASK-ID>` for recorded commands; mark a task complete only with a successful execution record. Failed tasks support two retries, then require Presidential review.
+The Authority Manager registers one task for each Developer with `lx.mjs task <ID> add --actor authority-manager --owner developer-<1..4>`, including unique file ownership. The assigned Developer starts and completes only their task; completion sets `READY_FOR_QA`, not approval. QA runs tests through `lx.mjs run <ID> --actor qa-engineer --task <TASK-ID>` and verifies each task with `lx.mjs task <ID> verify <TASK-ID> --actor qa-engineer --execution <QA-EXECUTION-ID>`. Failed tasks support two retries, then require Presidential review.
 
 Draft files written by agents are inputs. The stamped, numbered reports (`lx.mjs report`) are what the orchestrator writes from them so timestamps and numbering are real.
 

@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const profile = process.argv[2] || 'records';
+const developerProfile = /^developer-[1-4]$/.test(profile);
 function block(msg) {
   process.stderr.write(`LX guard: ${msg}\n`);
   process.exit(2);
@@ -52,13 +53,33 @@ if (within(abs, lx)) {
   if (tool === 'Edit' || tool === 'NotebookEdit')
     block('existing records are immutable; create a new file instead of editing');
   if (fs.existsSync(abs)) block(`record already exists and must not be overwritten: ${path.relative(root, abs)}`);
-  if (profile === 'developer' && !/[\\/]authority[\\/]/.test(abs))
+  if (developerProfile && !/[\\/]authority[\\/]/.test(abs))
     block('developers may only create records under the proposal authority/ directory');
   process.exit(0);
 }
 
 if (within(abs, path.join(root, '.claude', 'agents')) || within(abs, path.join(root, '.claude', 'lx-congress'))) {
   block('LX Congress agent definitions and runtime are protected from agent edits');
+}
+
+if (developerProfile) {
+  const proposals = path.join(lx, 'records', 'proposals');
+  let assignments = [];
+  if (fs.existsSync(proposals)) {
+    for (const name of fs.readdirSync(proposals)) {
+      const stateFile = path.join(proposals, name, 'state.json');
+      try {
+        const state = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+        assignments.push(...(state.tasks || []).filter((task) => task.owner === profile && task.status === 'IN_PROGRESS').map((task) => ({ id: name, files: task.files })));
+      } catch {
+        continue;
+      }
+    }
+  }
+  if (assignments.length !== 1) block(`${profile} needs exactly one active task assignment`);
+  const owned = assignments[0].files.map((file) => path.resolve(root, file));
+  if (!owned.some((file) => within(abs, file))) block(`${profile} cannot write outside its assigned files: ${path.relative(root, abs)}`);
+  process.exit(0);
 }
 
 if (profile === 'records')
