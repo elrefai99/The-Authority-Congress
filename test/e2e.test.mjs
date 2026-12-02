@@ -1,6 +1,6 @@
-import { test } from 'node:test';
-import { assert, fs, path, spawnSync } from './runtime-helpers.mjs';
-import { root, runtime, temp, run, assertRun, write, proposalBody, seedCongressRound, planBody, createProposal, transition, startCongress, voteFile, writeVotes, passCongress, prepareShoura, authorizeAuthority, runQaTest, qaLine, qaReport } from './runtime-helpers.mjs';
+import { assert, fs, path, spawnSync, test, root, runtime, temp, run, assertRun, write, proposalBody, seedCongressRound, planBody, createProposal, transition, startCongress, voteFile, writeVotes, passCongress, prepareShoura, authorizeAuthority, runQaTest, qaLine, qaReport } from './runtime-helpers.mjs';
+
+const testArgs = (file) => process.versions.bun ? ['test', file] : ['--test', file];
 
 test('runtime execution records real QA output and rejects failed checks', () => {
   const id = createProposal('simple');
@@ -32,13 +32,15 @@ test('runtime execution records real QA output and rejects failed checks', () =>
   const passing = runQaTest(id, 'qa-primary.test.mjs', 'T-SETUP');
   assertRun(passing, 0, 'actual Node test command failed');
   const passingRecord = JSON.parse(passing.stdout);
-  const npmTestFile = write('npm.test.mjs', "import test from 'node:test'; import assert from 'node:assert/strict'; test('npm script', () => assert.equal(2 + 2, 4));\n");
-  write('package.json', JSON.stringify({ scripts: { test: 'node --test npm.test.mjs' } }));
-  const npmResult = run('run', id, '--actor', 'qa-engineer', '--task', 'T-SETUP', '--command', 'npm', '--args', JSON.stringify(['test']));
+  const npmTestFile = write('npm.test.mjs', "import test from 'node:test'; import assert from 'node:assert/strict'; test('package script', () => assert.equal(2 + 2, 4));\n");
+  write('package.json', JSON.stringify({ scripts: { test: process.versions.bun ? 'bun test npm.test.mjs' : 'node --test npm.test.mjs' } }));
+  const npmResult = process.versions.bun
+    ? run('run', id, '--actor', 'qa-engineer', '--task', 'T-SETUP', '--command', process.execPath, '--args', JSON.stringify(['run', 'test']))
+    : run('run', id, '--actor', 'qa-engineer', '--task', 'T-SETUP', '--command', 'npm', '--args', JSON.stringify(['test']));
   assertRun(npmResult, 0, 'actual npm test command failed');
   const npmRecord = JSON.parse(npmResult.stdout);
   const failingFile = write('qa-fail.test.mjs', "import test from 'node:test'; test('failure', () => { throw new Error('expected failure'); });\n");
-  const failing = run('run', id, '--actor', 'qa-engineer', '--task', 'T-SETUP', '--command', process.execPath, '--args', JSON.stringify(['--test', failingFile]));
+  const failing = run('run', id, '--actor', 'qa-engineer', '--task', 'T-SETUP', '--command', process.execPath, '--args', JSON.stringify(testArgs(failingFile)));
   assertRun(failing, 1, 'failing test command returned success');
   const failingRecord = JSON.parse(failing.stdout);
   write(
@@ -187,7 +189,7 @@ test('final completion requires interactive Presidential acceptance', () => {
   assertRun(run('task', id, 'add', '--actor', 'authority-manager', '--task-id', 'T-OVERLAP', '--owner', 'developer-2', '--text', 'Change files in this parent directory and validate the result.', '--files', 'src'), 1, 'duplicate developer task ownership passed');
   assertRun(run('task', id, 'start', 'T-1', '--actor', 'developer-1'), 0, 'Authority task did not start');
   const taskTest = write('task.test.mjs', "import test from 'node:test'; import assert from 'node:assert/strict'; test('task output', () => assert.equal('approved', 'approved'));\n");
-  const implementation = run('run', id, '--actor', 'developer-1', '--command', process.execPath, '--args', JSON.stringify(['--test', taskTest]), '--task', 'T-1');
+  const implementation = run('run', id, '--actor', 'developer-1', '--command', process.execPath, '--args', JSON.stringify(testArgs(taskTest)), '--task', 'T-1');
   assertRun(implementation, 0, 'approved task execution failed');
   const implementationRecord = JSON.parse(implementation.stdout);
   assertRun(run('task', id, 'complete', 'T-1', '--actor', 'developer-1', '--execution', implementationRecord.id), 0, 'task implementation lacked evidence');
@@ -240,7 +242,7 @@ test('failed Authority tasks record retry state and stop after two retries', () 
   assertRun(run('task', id, 'retry', 'T-RETRY', '--actor', 'developer-1'), 0);
   assertRun(run('task', id, 'start', 'T-RETRY', '--actor', 'developer-1'), 0);
   const passFile = write('retry-pass.test.mjs', "import test from 'node:test'; import assert from 'node:assert/strict'; test('pass', () => assert.ok(true));\n");
-  const passed = run('run', id, '--actor', 'developer-1', '--command', process.execPath, '--args', JSON.stringify(['--test', passFile]), '--task', 'T-RETRY');
+  const passed = run('run', id, '--actor', 'developer-1', '--command', process.execPath, '--args', JSON.stringify(testArgs(passFile)), '--task', 'T-RETRY');
   assertRun(passed, 0, 'retry test command failed');
   const passedRecord = JSON.parse(passed.stdout);
   assertRun(run('task', id, 'complete', 'T-RETRY', '--actor', 'developer-1', '--execution', passedRecord.id), 0);

@@ -103,7 +103,7 @@ Read-only work stays entirely in the conversation, including review findings and
 | Linux | Supported |
 | macOS | Supported |
 
-TAC uses Node.js 18 or newer and does not require a platform-specific shell. CI builds and runs smoke checks on Windows, Ubuntu, and macOS with Node.js 18, 20, and 22. Multi-agent workflows use native subagents provided by each coding agent.
+TAC supports Node.js 20 or newer, including Node.js 26, and Bun. CI builds and tests on Windows, Ubuntu, and macOS with Node.js 20, 22, and 26, plus Bun on Ubuntu. Multi-agent workflows use native subagents provided by each coding agent.
 
 The adapter matrix separates configured features from host guarantees. No adapter currently verifies agent identity, governance authorization, filesystem isolation, or execution isolation. Ballots use configured role filenames but remain unauthenticated; the President must review them before approving each stage handoff. Vote evidence requires a retrieved source section and exact quote. Runtime checks report only lexical relevance and direct polarity conflicts; semantic correctness remains unverified.
 
@@ -125,7 +125,7 @@ The adapter matrix separates configured features from host guarantees. No adapte
 
 ## Contributing
 
-Keep platform-neutral rules in `core/` and host-specific behavior in `adapters/`. After changes, run `npm run build` and `npm test`; include both results in your pull request.
+Keep platform-neutral rules in `core/` and host-specific behavior in `adapters/`. With Node.js, run `npm run build` and `npm test`. With Bun, run `bun run build:bun` and `bun run test:bun`. Include build and test results in your pull request.
 
 <details>
 <summary>Remove files from the legacy project installer</summary>

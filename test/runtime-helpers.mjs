@@ -4,9 +4,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { test } from 'node:test';
+import { test as nodeTest } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { evaluateCompliance } from '../core/runtime/compliance.mjs';
+
+const bunTest = process.versions.bun ? (await import('bun:test')).test : null;
+const test = process.versions.bun ? (name, callback) => bunTest(name, callback, 30000) : nodeTest;
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const runtime = path.join(root, 'core', 'runtime', 'lx.mjs');
@@ -111,7 +114,8 @@ const authorizeAuthority = (id, directory = 'shoura-votes') => {
 };
 const runQaTest = (id, file = 'qa.test.mjs', task = null) => {
   const testFile = write(file, "import test from 'node:test'; import assert from 'node:assert/strict'; test('runtime test', () => assert.equal(1 + 1, 2));\n");
-  const args = ['run', id, '--actor', 'qa-engineer', '--command', process.execPath, '--args', JSON.stringify(['--test', testFile])];
+  const testArgs = process.versions.bun ? ['test', testFile] : ['--test', testFile];
+  const args = ['run', id, '--actor', 'qa-engineer', '--command', process.execPath, '--args', JSON.stringify(testArgs)];
   if (task) args.push('--task', task);
   return run(...args);
 };
@@ -143,4 +147,4 @@ const qaReport = (criteria, commands, decision = 'PASS') => {
 
 
 export { assert, createHash, fs, os, path, spawnSync, fileURLToPath, evaluateCompliance };
-export { root, runtime, temp, run, assertRun, write, proposalBody, seedCongressRound, planBody, createProposal, transition, startCongress, voteFile, writeVotes, passCongress, prepareShoura, authorizeAuthority, runQaTest, qaLine, qaReport };
+export { root, runtime, temp, run, assertRun, write, proposalBody, seedCongressRound, planBody, createProposal, transition, startCongress, voteFile, writeVotes, passCongress, prepareShoura, authorizeAuthority, runQaTest, qaLine, qaReport, test };

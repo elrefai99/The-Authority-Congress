@@ -6,13 +6,15 @@
 
 ## Build, Test, and Development
 
-Use Node.js 18 or newer. There are no third-party dependencies.
+Use Node.js 20 or newer, including Node.js 26, or Bun. There are no third-party dependencies.
 
 - `npm run build` builds both available platform packages.
 - `npm run build:codex` or `npm run build:claude` builds one platform.
 - `npm test` runs the smoke checks.
+- `bun run build:bun` builds both available platform packages with Bun.
+- `bun run test:bun` runs the test suites and smoke checks with Bun.
 
-Build output goes to `dist/`. After changing shared rules or adapters, rebuild and inspect affected generated files before committing. CI runs the full build and smoke checks.
+Build output goes to `dist/`. After changing shared rules or adapters, rebuild and inspect affected generated files before committing. CI runs Node.js 20, 22, and 26 on Windows, Ubuntu, and macOS, plus Bun on Ubuntu.
 
 ## Code and Content Style
 
@@ -20,7 +22,7 @@ Use JavaScript ES modules (`.mjs`) and two-space indentation, matching existing 
 
 ## Testing
 
-Run `npm test` after changes; run `npm run build` when editing build inputs. Smoke tests are in `test/smoke.mjs`; name any added test files descriptively and use `.mjs`. CI currently checks build and smoke behavior, with no coverage threshold. Live plugin behavior still requires validation in the target host.
+Run `npm test` or `bun run test:bun` after changes; run the matching build command when editing build inputs. Smoke tests are in `test/smoke.mjs`; name any added test files descriptively and use `.mjs`. Live plugin behavior still requires validation in the target host.
 
 ## Commits and Pull Requests
 

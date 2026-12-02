@@ -1780,7 +1780,11 @@ commands.run = ({ pos, flags }) => {
       die('Authority execution requires its assigned Developer, active task, and current Proposal version');
   } else {
     if (actorRole !== st.panels.authority.qa) die('QA_VALIDATION execution is restricted to assigned QA Engineer');
-    if (!(command === process.execPath && args[0] === '--test') && !(command === 'npm' && (args[0] === 'test' || (args[0] === 'run' && /^test(?::|$)/.test(args[1] || '')))))
+    const isNodeTest = !process.versions.bun && command === process.execPath && args[0] === '--test';
+    const isBunTest = process.versions.bun && command === process.execPath && args[0] === 'test';
+    const isNodeTestScript = !process.versions.bun && command === 'npm' && (args[0] === 'test' || (args[0] === 'run' && /^test(?::|$)/.test(args[1] || '')));
+    const isBunTestScript = process.versions.bun && command === process.execPath && args[0] === 'run' && /^test(?::|$)/.test(args[1] || '');
+    if (!isNodeTest && !isBunTest && !isNodeTestScript && !isBunTestScript)
       die('qa-engineer may execute only approved test commands during QA_VALIDATION');
     executionTask = st.tasks?.find((item) => item.id === taskId && item.proposalVersion === st.version && item.status === 'READY_FOR_QA');
     if (!executionTask) die('QA execution requires a current task awaiting independent verification');
