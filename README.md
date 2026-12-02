@@ -58,7 +58,7 @@ $tac-authority Advise on implementation sequencing and ownership.
 $tac-veto Record my explicit decision to override proposal <ID> at <stage> because <reason>.
 ```
 
-`$tac-veto` acts only on an explicit Presidential instruction. In Claude Code, use the matching `/lx-congress:tac`, `/lx-congress:tac-congress`, `/lx-congress:tac-shoura`, `/lx-congress:tac-authority`, and `/lx-congress:tac-veto` skills. `$lx-congress` and `/lx-congress:run` remain compatibility aliases. In Antigravity and Cursor, invoke `/tac`, `/tac-congress`, `/tac-shoura`, `/tac-authority`, and `/tac-veto`.
+`$tac-veto` acts only on an explicit Presidential instruction. In Claude Code, use the matching `/lx-congress:tac`, `/lx-congress:tac-congress`, `/lx-congress:tac-shoura`, `/lx-congress:tac-authority`, and `/lx-congress:tac-veto` skills. `$lx-congress` and `/lx-congress:run` remain compatibility aliases. In Antigravity and Curshor, invoke `/tac`, `/tac-congress`, `/tac-shoura`, `/tac-authority`, and `/tac-veto`.
 
 ## How It Works
 
@@ -66,7 +66,7 @@ $tac-veto Record my explicit decision to override proposal <ID> at <stage> becau
 |---|---:|---|
 | President | You | Set goals and scope, decide at governance gates, accept delivery, or explicitly veto a decision. |
 | Congress | 5 | Analyze requirements, architecture, feasibility, security, and counterarguments. Passes with 3/5 approvals in the full workflow. |
-| Shoura | 4 | Review architecture, code quality, security, and feasibility. Passes with 3/4 approvals and no unresolved critical security or data-loss blocker. |
+| Shoura | 4 | Review architecture, code quality, security, and feasibility. Requires unanimous 4/4 approval and no unresolved critical security or data-loss blocker. |
 | The Authority | 6 | One Manager, four separate Developers with distinct ownership, and one independent QA Engineer. |
 
 Simple and medium work may use smaller panels. TAC labels the full workflow only when it uses all 5 Congress roles, 4 Shoura roles, and 6 Authority instances.
@@ -75,7 +75,7 @@ Simple and medium work may use smaller panels. TAC labels the full workflow only
 
 1. **Frame the work.** TAC classifies scope and selects a simple, medium, or full workflow.
 2. **Congress proposes.** Members analyze and challenge the proposal independently. Congress votes; the full panel needs 3 of 5 approvals.
-3. **Shoura reviews.** Reviewers identify objections and blockers. The full panel needs 3 of 4 approvals. An unresolved critical security or data-loss blocker prevents approval.
+3. **Shoura reviews.** Reviewers identify objections and blockers. The full panel requires unanimous 4 of 4 approval. An unresolved critical security or data-loss blocker prevents approval.
 4. **Revise when requested.** Shoura may approve, reject, or return the proposal. Only a return starts a new Congress version and vote; outright rejection stops unless the President explicitly overrides it.
 5. **The Authority executes.** After Shoura approval, the Manager coordinates separate Developer workstreams. Independent QA runs relevant checks and reports actual evidence.
 6. **The President decides.** You accept, reject, request changes, or request more testing. Only an explicit instruction can override a vote or skip a governance stage.

@@ -102,14 +102,14 @@ test('question gate rejects generic, shallow, overlapping, and unrelated questio
 
   write(
     'questions/product-analyst.md',
-    'QUESTION 1: Which API migration checks prove account data remains consistent, and how will rollback restore state if writes fail?\nQUESTION 2: How will rollback restore account state if concurrent API migration writes fail?\n'
+    'QUESTION 1: Which API migration checks prove account data remains consistent, and how will rollback restore state if writes fail?\nQUESTION 2: How will rollback restore account state if concurrent API migration writes fail?\nQUESTION 3: What acceptance measure detects data loss?\n'
   );
   result = run('check', '--dir', 'questions', '--expect', 'product-analyst', '--questions', '--context-file', 'idea.md');
   assertRun(result, 1, 'multi-part question unexpectedly passed');
 
   write(
     'questions/product-analyst.md',
-    'QUESTION 1: Which API migration checks prove account data remains consistent during concurrent updates and rollback?\nQUESTION 2: How can API migration checks prove account data consistency during concurrent updates and rollback?\n'
+    'QUESTION 1: Which API migration checks prove account data remains consistent during concurrent updates and rollback?\nQUESTION 2: How can API migration checks prove account data consistency during concurrent updates and rollback?\nQUESTION 3: What evidence proves rollback restores account data after concurrent write failure?\n'
   );
   result = run('check', '--dir', 'questions', '--expect', 'product-analyst', '--questions', '--context-file', 'idea.md');
   assertRun(result, 1, 'repetitive questions unexpectedly passed');
@@ -117,14 +117,22 @@ test('question gate rejects generic, shallow, overlapping, and unrelated questio
 
   write(
     'questions/product-analyst.md',
-    'QUESTION 1: Which migration policy matters if systems change?\nQUESTION 2: What risk matters if systems change?\n'
+    'QUESTION 1: Which migration policy matters if systems change?\nQUESTION 2: What risk matters if systems change?\nQUESTION 3: What rollback evidence matters if systems change?\n'
   );
   result = run('check', '--dir', 'questions', '--expect', 'product-analyst', '--questions', '--context-file', 'idea.md');
   assertRun(result, 1, 'generic low-context questions unexpectedly passed');
 
   write(
     'questions/product-analyst.md',
-    'QUESTION 1: Which API migration checks prove account data remains consistent during concurrent updates and rollback?\nQUESTION 2: How will rollback restore account state if concurrent API migration writes fail?\nQUESTION 3: What acceptance measure detects data loss?\n'
+    'QUESTION 1: Which API migration checks prove account data remains consistent during concurrent updates and rollback?\nQUESTION 2: How will rollback restore account state if concurrent API migration writes fail?\n'
+  );
+  result = run('check', '--dir', 'questions', '--expect', 'product-analyst', '--questions', '--context-file', 'idea.md');
+  assertRun(result, 1, 'two questions unexpectedly passed');
+  assert.ok(JSON.parse(result.stdout).results[0].problems.some((problem) => problem.includes('exactly QUESTION 1')));
+
+  write(
+    'questions/product-analyst.md',
+    'QUESTION 1: Which API migration checks prove account data remains consistent during concurrent updates and rollback?\nQUESTION 2: How will rollback restore account state if concurrent API migration writes fail?\nQUESTION 3: What acceptance measure detects data loss?\nQUESTION 4: Which test proves rollback safety?\n'
   );
   result = run(
     'check',
@@ -140,7 +148,7 @@ test('question gate rejects generic, shallow, overlapping, and unrelated questio
 
   write(
     'questions/product-analyst.md',
-    'QUESTION 1: Which API migration checks prove account data remains consistent during concurrent updates and rollback?\nQUESTION 2: How will rollback restore account state if concurrent API migration writes fail?\n'
+    'QUESTION 1: Which API migration checks prove account data remains consistent during concurrent updates and rollback?\nQUESTION 2: How will rollback restore account state if concurrent API migration writes fail?\nQUESTION 3: What acceptance measure detects data loss?\n'
   );
   result = run(
     'check',
@@ -160,6 +168,10 @@ test('question gate preserves Arabic text and separates distinct task questions'
   write(
     'arabic/product-analyst.md',
     'QUESTION 1: كيف يكشف اختبار ترحيل الحسابات المتزامن فقدان البيانات عند فشل التراجع؟\nQUESTION 2: ما المخاطر التي تمنع استعادة البيانات والحسابات بعد فشل الترحيل المتزامن؟\n'
+  );
+  fs.appendFileSync(
+    path.join(temp, 'arabic/product-analyst.md'),
+    '\nQUESTION 3: \u0643\u064a\u0641 \u064a\u062b\u0628\u062a \u0627\u062e\u062a\u0628\u0627\u0631 \u0627\u0644\u062a\u0631\u0627\u062c\u0639 \u0627\u0633\u062a\u0639\u0627\u062f\u0629 \u0628\u064a\u0627\u0646\u0627\u062a \u0627\u0644\u062d\u0633\u0627\u0628 \u0628\u0639\u062f \u0641\u0634\u0644 \u0627\u0644\u062a\u0631\u062d\u064a\u0644\u061f\n'
   );
   const result = run('check', '--dir', 'arabic', '--expect', 'product-analyst', '--questions', '--context-file', 'arabic/idea.md');
   assertRun(result, 0, 'valid Arabic questions failed');
@@ -322,6 +334,31 @@ test('Presidential override requires interactive confirmation', () => {
   assert.equal(JSON.parse(run('status', id).stdout).state.state, 'DRAFT');
 });
 
+test('Presidential override cannot bypass an open security objection', () => {
+  const id = createProposal();
+  prepareShoura(id);
+  const objection = run(
+    'objection',
+    id,
+    'open',
+    '--by',
+    'security-reviewer',
+    '--text',
+    'Unverified authorization permits execution of a rejected change.',
+    '--ref',
+    'proposal-v1.md#Acceptance',
+    '--severity',
+    'major',
+    '--type',
+    'security'
+  );
+  assertRun(objection, 0, 'security objection was not recorded');
+  const result = run('override', id, '--stage', 'Shoura', '--original', 'BLOCKED', '--instruction', 'Continue', '--to', 'AUTHORITY');
+  assertRun(result, 1, 'Presidential override bypassed an open security objection');
+  assert.match(result.stderr, /blocked by open security objections/);
+  assert.equal(JSON.parse(run('status', id).stdout).state.state, 'SHOURA_REVIEW');
+});
+
 test('legacy state migrates without deleting history and invalidates prior approvals', () => {
   const id = createProposal();
   const statePath = path.join(temp, '.lx-congress', 'records', 'proposals', id, 'state.json');
@@ -446,7 +483,10 @@ test('Shoura rejection cannot reach the Executive Authority', () => {
   prepareShoura(id);
   const shoura = JSON.parse(run('status', id).stdout).state.panels.shoura;
   const shouraDir = path.join('.lx-congress', 'records', 'proposals', id, 'rejection-votes');
-  shoura.forEach((agent, index) => write(path.join(shouraDir, `${agent}.md`), voteFile(index < 3 ? 'REJECT' : 'APPROVE')));
+  shoura.forEach((agent, index) => write(path.join(shouraDir, `${agent}.md`), voteFile(index < 3 ? 'APPROVE' : 'REJECT')));
+  const partialTally = run('tally', id, '--panel', 'shoura', '--dir', shouraDir, '--objections', 'none');
+  assert.equal(JSON.parse(partialTally.stdout).result, 'NO_DECISION', 'three of four Shoura approvals passed');
+  shoura.forEach((agent) => write(path.join(shouraDir, `${agent}.md`), voteFile('REJECT')));
   const tally = run('tally', id, '--panel', 'shoura', '--dir', shouraDir, '--objections', 'none');
   assert.equal(JSON.parse(tally.stdout).result, 'REJECT');
   transition(id, 'SHOURA_REJECTED');
