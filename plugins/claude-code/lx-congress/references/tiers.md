@@ -6,7 +6,7 @@ Classify before invoking any agent, show the classification and the panel to the
 |---|---|---|---|---|
 | simple | typo, isolated bug fix, small config change | product-analyst; 1/1 | architecture-reviewer; 1/1 | Manager, 1 developer, QA |
 | medium | API endpoint, small feature, change inside an existing module | software-architect, senior-engineer, security-reliability, devils-advocate; 3 of 4 | architecture-reviewer, code-quality-reviewer, security-reviewer; 2 of 3 | manager, 2 developers, QA |
-| complex (full) | architecture change, major feature, database migration, security-sensitive work, cross-module change, major performance work | all 5; 3 of 5 | all 4; 3 of 4 | 1 manager, exactly 4 developers, 1 QA (6 total) |
+| complex (full) | architecture change, major feature, database migration, security-sensitive work, cross-module change, major performance work | all 5; 3 of 5 | all 4; unanimous 4 of 4 | 1 manager, exactly 4 developers, 1 QA (6 total) |
 
 Rules:
 - In a complex (full) workflow, never silently skip a mandatory stage.

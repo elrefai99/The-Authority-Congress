@@ -148,7 +148,7 @@ test('question gate rejects generic, shallow, overlapping, and unrelated questio
 
   write(
     'questions/product-analyst.md',
-    'QUESTION 1: Which API migration checks prove account data remains consistent during concurrent updates and rollback?\nQUESTION 2: How will rollback restore account state if concurrent API migration writes fail?\nQUESTION 3: What acceptance measure detects data loss?\n'
+    'QUESTION 1: Which API migration checks prove account data remains consistent during concurrent updates and rollback?\nQUESTION 2: How will rollback restore account state if concurrent API migration writes fail?\nQUESTION 3: Which data-loss metric detects failed API migration?\n'
   );
   result = run(
     'check',
@@ -336,7 +336,10 @@ test('Presidential override requires interactive confirmation', () => {
 
 test('Presidential override cannot bypass an open security objection', () => {
   const id = createProposal();
-  prepareShoura(id);
+  startCongress(id);
+  passCongress(id);
+  transition(id, 'SHOURA_REVIEW');
+  assertRun(run('round', id, 'shoura'), 0, 'Shoura review round creation failed');
   const objection = run(
     'objection',
     id,
@@ -424,7 +427,7 @@ test('workflow distinguishes Shoura revision from rejection and invalidates appr
   assert.equal(transition(id, 'SHOURA_VOTING'), 'SHOURA_VOTING');
   const shoura = JSON.parse(run('status', id).stdout).state.panels.shoura;
   const shouraDir = path.join('.lx-congress', 'records', 'proposals', id, 'shoura-votes');
-  shoura.forEach((agent, index) => write(path.join(shouraDir, `${agent}.md`), voteFile(index < 3 ? 'REQUEST_REVISION' : 'REJECT')));
+  shoura.forEach((agent) => write(path.join(shouraDir, `${agent}.md`), voteFile('REQUEST_REVISION')));
   let result = run('tally', id, '--panel', 'shoura', '--dir', shouraDir, '--objections', 'none');
   assert.equal(JSON.parse(result.stdout).result, 'RETURN_FOR_REVISION');
   assertRun(run('state', id, '--to', 'SHOURA_REJECTED'), 1, 'revision request was recorded as outright rejection');

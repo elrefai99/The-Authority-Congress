@@ -1,7 +1,7 @@
 # Voting and the mandatory revision loop
 
 ## Voting
-- Panels and thresholds come from the bundled trusted tier configuration. Callers cannot provide panel members or thresholds. Threshold = floor(n/2) + 1: 3 of 5 for full Congress, 3 of 4 for full Shoura, 2 of 3 and 2 of 2 for Medium tier, 1 of 1 for each Simple council.
+- Panels and thresholds come from the bundled trusted tier configuration. Callers cannot provide panel members or thresholds. Threshold = floor(n/2) + 1: 3 of 5 for full Congress, all 4 approvals for full Shoura, 2 of 3 and 2 of 2 for Medium tier, 1 of 1 for each Simple council.
 - Congress votes: `APPROVE` or `REJECT`, each with explicit reasoning in `JUSTIFICATION:`, a claim in `EVIDENCE:`, `EVIDENCE_REF: <file#heading>`, and `EVIDENCE_QUOTE: "<exact excerpt>"`. The runtime retrieves the section, checks the quoted excerpt, applies a lexical relevance and direct-polarity heuristic, and reports semantic correctness as `UNVERIFIED`.
 - Shoura decisions: `APPROVE`, `REQUEST_REVISION`, `REJECT`. Only `APPROVE` counts toward the threshold. Each decision needs the same reasoning and evidence fields, plus an explicit objection disposition.
 - Record objections with `lx.mjs objection <ID> open --by <role> --text <specific objection> --ref <existing evidence> --severity critical|major|minor --type security|data-loss|other`. Caller-supplied blocker text does not affect the tally. An open critical objection blocks Shoura approval until resolution.

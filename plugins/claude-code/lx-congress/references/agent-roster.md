@@ -17,7 +17,7 @@ Approval threshold: **3 of 5**.
 3. `lx-security-reviewer` — Security Reviewer
 4. `lx-feasibility-reviewer` — Feasibility Reviewer
 
-Approval threshold: **3 of 4**. An unresolved critical security or data-loss blocker prevents approval.
+Approval threshold: **unanimous 4 of 4**. An unresolved critical security or data-loss blocker prevents approval.
 
 ## The Authority — 6 agents
 1. `lx-authority-manager` — Authority Manager
