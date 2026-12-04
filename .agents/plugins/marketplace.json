@@ -6,6 +6,7 @@
   "plugins": [
     {
       "name": "lx-congress",
+      "version": "1.1.1",
       "source": {
         "source": "local",
         "path": "./plugins/codex/lx-congress"

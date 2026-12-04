@@ -48,13 +48,19 @@ assert.equal(roles.filter((role) => role.authority === 'authority').length, 6);
 assert.deepEqual(roles.filter((role) => /^developer-[1-4]$/.test(role.id)).map((role) => role.id).sort(), ['developer-1', 'developer-2', 'developer-3', 'developer-4']);
 assert.equal(roles.filter((role) => role.authority === 'authority' && role.id === 'authority-manager').length, 1);
 assert.equal(roles.filter((role) => role.authority === 'authority' && role.id === 'qa-engineer').length, 1);
-assert.deepEqual(Object.values(governance.tiers).map((tier) => tier.developers), [4, 4, 4]);
-for (const tier of Object.values(governance.tiers)) {
-  assert.equal(tier.congress.length, 5);
-  assert.equal(tier.congressThreshold, 3);
-  assert.equal(tier.shoura.length, 4);
-  assert.equal(tier.shouraThreshold, 4);
-}
+assert.deepEqual(Object.values(governance.tiers).map((tier) => tier.developers), [1, 2, 4]);
+assert.equal(governance.tiers.simple.congress.length, 3);
+assert.equal(governance.tiers.simple.congressThreshold, 2);
+assert.equal(governance.tiers.simple.shoura.length, 2);
+assert.equal(governance.tiers.simple.shouraThreshold, 2);
+assert.equal(governance.tiers.medium.congress.length, 4);
+assert.equal(governance.tiers.medium.congressThreshold, 3);
+assert.equal(governance.tiers.medium.shoura.length, 3);
+assert.equal(governance.tiers.medium.shouraThreshold, 3);
+assert.equal(governance.tiers.complex.congress.length, 5);
+assert.equal(governance.tiers.complex.congressThreshold, 3);
+assert.equal(governance.tiers.complex.shoura.length, 4);
+assert.equal(governance.tiers.complex.shouraThreshold, 4);
 
 for (const role of roles) exists(path.join(root, 'core', 'roles', `${role.id}.md`));
 
@@ -67,6 +73,8 @@ for (const target of targets) {
 
   assert.equal(manifest.name, 'lx-congress');
   assert.equal(manifest.version, version);
+  assert.equal(manifest.license, 'Apache-2.0');
+  assert.equal(manifest.repository, 'https://github.com/elrefai99/The-Authority-Congress');
   assert.equal(
     fs.readdirSync(path.join(pluginRoot, 'agents')).filter((file) => file.endsWith('.md')).length,
     roles.length
@@ -105,8 +113,11 @@ const claudeMarket = readJson(path.join(root, '.claude-plugin', 'marketplace.jso
 assert.equal(claudeMarket.metadata.version, version);
 assert.equal(claudeMarket.plugins[0].version, version);
 const cursorMarket = readJson(path.join(root, '.cursor-plugin', 'marketplace.json'));
+assert.equal(cursorMarket.name, 'lx-congress');
+assert.equal(cursorMarket.plugins[0].version, version);
 assert.equal(cursorMarket.plugins[0].source, './plugins/cursor/lx-congress');
 const codexMarket = readJson(path.join(root, '.agents', 'plugins', 'marketplace.json'));
+assert.equal(codexMarket.plugins.find((item) => item.name === 'lx-congress').version, version);
 assert.equal(
   codexMarket.plugins.find((item) => item.name === 'lx-congress').source.path,
   './plugins/codex/lx-congress'
@@ -118,15 +129,13 @@ assert.equal(antigravity.$schema, 'https://antigravity.google/schemas/v1/plugin.
 exists(path.join(root, 'plugins', 'antigravity', 'lx-congress', antigravity.logo));
 
 const codexSkill = fs.readFileSync(path.join(root, 'adapters', 'codex', 'skills', 'tac', 'SKILL.md'), 'utf8');
-assert.match(codexSkill, /Keep standalone audits, reviews, analysis, and advice in chat without project files/);
+assert.match(codexSkill, /Standalone audits, reviews, and advice stay in chat/);
 assert.match(codexSkill, /replies exactly `start`/i);
-assert.match(codexSkill, /run `scripts\/lx\.mjs snapshot <ID> --next <STATE>`/);
+assert.match(codexSkill, /snapshot <ID> --next <STATE>/);
 assert.match(codexSkill, /Congress members ask exactly three distinct, task-specific, challenging questions each/);
-assert.match(codexSkill, /challenge the evidence, failure paths, and strongest alternative/);
-assert.match(codexSkill, /Never share reports before asking the President/);
-assert.match(codexSkill, /Any stage may ask relevant questions/);
-assert.match(codexSkill, /Treat `\$tac` and every `\$tac-\*` command as the start of an active discussion/);
-assert.match(codexSkill, /standing Presidential authorization to create TAC records from kickoff/);
+assert.match(codexSkill, /challenge evidence, failure paths, and alternatives/);
+assert.match(codexSkill, /Keep reports private until the President replies exactly `start`/);
+assert.match(codexSkill, /standing authorization covers TAC records only/);
 for (const name of ['tac-congress', 'tac-shoura', 'tac-authority', 'tac-veto']) {
   const skill = fs.readFileSync(path.join(root, 'adapters', 'codex', 'skills', name, 'SKILL.md'), 'utf8');
   assert.match(skill, /active .*across chat turns|across chat turns/);
@@ -170,8 +179,8 @@ assert.match(example, /## President's original request/);
 for (const target of ['codex', 'antigravity', 'cursor']) {
   const skill = fs.readFileSync(path.join(root, 'plugins', target, 'lx-congress', 'skills', 'tac', 'SKILL.md'), 'utf8');
   assert.match(skill, /replies exactly `start`/i);
-  assert.match(skill, /run `scripts\/lx\.mjs snapshot <ID> --next <STATE>`/);
-  assert.match(skill, /Never share reports before asking the President/);
+  assert.match(skill, /snapshot <ID> --next <STATE>/);
+  assert.match(skill, /Keep reports private until the President replies exactly `start`/);
 }
 
 console.log(

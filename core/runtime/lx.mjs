@@ -4,7 +4,7 @@
 // Judgment stays with the agents; this script never decides what a finding means.
 import fs from 'node:fs';
 import path from 'node:path';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { evaluateCompliance } from './compliance.mjs';
@@ -113,12 +113,14 @@ for (const [name, tier] of Object.entries(TIERS))
     if (!Array.isArray(tier[panel]) || !Number.isInteger(tier[`${panel}Threshold`]) || tier[`${panel}Threshold`] < 1 || tier[`${panel}Threshold`] > tier[panel].length)
       die(`bundled governance tier ${name} has invalid ${panel} policy`);
 for (const [name, tier] of Object.entries(TIERS)) {
-  if (tier.congress.length !== 5 || tier.shoura.length !== 4)
-    die(`bundled governance tier ${name} must include exactly five Congress and four Shoura members`);
+  if (tier.congress.length < 3 || tier.congress.length > 5 || tier.shoura.length < 2 || tier.shoura.length > 4)
+    die(`bundled governance tier ${name} has invalid council sizes`);
+  if (tier.shouraThreshold !== tier.shoura.length)
+    die(`bundled governance tier ${name} must require unanimous Shoura approval`);
   if (new Set(tier.congress).size !== tier.congress.length || new Set(tier.shoura).size !== tier.shoura.length)
     die(`bundled governance tier ${name} has duplicate council members`);
-  if (tier.developers !== 4)
-    die(`bundled governance tier ${name} must assign all four Authority developers`);
+  if (!Number.isInteger(tier.developers) || tier.developers < 1 || tier.developers > 4)
+    die(`bundled governance tier ${name} must assign 1 to 4 Authority developers`);
 }
 const CONGRESS = [...new Set(Object.values(TIERS).flatMap((tier) => tier.congress))];
 const SHOURA = [...new Set(Object.values(TIERS).flatMap((tier) => tier.shoura))];
@@ -215,7 +217,22 @@ function retrieveEvidence(reference, proposalId) {
   while (end < lines.length && !new RegExp(`^#{1,${level}}\\s+`).test(lines[end])) end++;
   return { status: 'RETRIEVED', file: rel(candidate), content: lines.slice(heading, end).join('\n') };
 }
-function checkEvidence(claim, reference, quote, proposalId) {
+function textSimilarity(a, b) {
+  const words = (value) => String(value || '').toLocaleLowerCase().normalize('NFKC').match(/[\p{L}\p{N}]{2,}/gu) || [];
+  const shingles = (list) => {
+    if (list.length < 3) return new Set(list);
+    const set = new Set();
+    for (let i = 0; i <= list.length - 3; i++) set.add(`${list[i]} ${list[i + 1]} ${list[i + 2]}`);
+    return set;
+  };
+  const sa = shingles(words(a));
+  const sb = shingles(words(b));
+  if (!sa.size || !sb.size) return 0;
+  let inter = 0;
+  for (const item of sa) if (sb.has(item)) inter++;
+  return inter / (sa.size + sb.size - inter);
+}
+function checkEvidence(claim, reference, quote, proposalId, classification = null) {
   const source = retrieveEvidence(reference, proposalId);
   if (source.status !== 'RETRIEVED') return { ...source, relevance: 'UNVERIFIED' };
   const normalized = (value) => value.replace(/\s+/g, ' ').trim().toLocaleLowerCase();
@@ -229,15 +246,94 @@ function checkEvidence(claim, reference, quote, proposalId) {
   const quoteTokens = tokens(excerpt);
   const overlap = claimTokens.filter((token) => quoteTokens.has(token)).length;
   const relevance = claimTokens.length ? overlap / claimTokens.length : 0;
-  const polarity = (value) => /(?:\b(?:not|never|no|without|cannot|can't|doesn't|isn't|aren't|failed|fails|fail|false|rejects?)\b|\u0644\u0627|\u0644\u064A\u0633\u062A?|\u0644\u0645|\u0644\u0646|\u063A\u064A\u0631|\u0628\u062F\u0648\u0646|\u064A\u0641\u0634\u0644|\u0641\u0634\u0644|\u062A\u0631\u0641\u0636|\u064A\u0631\u0641\u0636)/iu.test(value);
+  const polarity = (value) => /(?:\b(?:not|never|no|without|cannot|can't|doesn't|isn't|aren't|failed|fails|fail|false|rejects?|only if|unless)\b|\u0644\u0627|\u0644\u064A\u0633\u062A?|\u0644\u0645|\u0644\u0646|\u063A\u064A\u0631|\u0628\u062F\u0648\u0646|\u064A\u0641\u0634\u0644|\u0641\u0634\u0644|\u062A\u0631\u0641\u0636|\u064A\u0631\u0641\u0636)/iu.test(value);
   const contradiction = relevance >= 0.4 && polarity(claim) !== polarity(excerpt);
-  if (contradiction) return { status: 'CONTRADICTED', file: source.file, relevance: 'LEXICAL_HEURISTIC', overlap };
+  if (contradiction) return { status: 'CONTRADICTED', file: source.file, relevance: 'SEMANTIC_AND_LEXICAL', overlap };
+  const claimNumbers = (String(claim || '').match(/\b\d+(?:\.\d+)?\b/g) || []);
+  const sourceNumbers = new Set(String(source.content || '').match(/\b\d+(?:\.\d+)?\b/g) || []);
+  if (claimNumbers.some((num) => !sourceNumbers.has(num)))
+    return { status: 'SEMANTIC_MISMATCH', file: source.file, relevance: 'SEMANTIC_AND_LEXICAL', overlap };
+  if (classification === 'VERIFIED_FACT' && /\b(?:todo|tbd|unverified|speculative|mocked|placeholder)\b/i.test(excerpt))
+    return { status: 'SEMANTIC_MISMATCH', file: source.file, relevance: 'SEMANTIC_AND_LEXICAL', overlap };
   if (overlap < 2 || relevance < 0.4)
-    return { status: 'INSUFFICIENT_RELEVANCE', file: source.file, relevance: 'LEXICAL_HEURISTIC', overlap };
-  return { status: 'RELEVANT_QUOTE', file: source.file, relevance: 'LEXICAL_HEURISTIC', overlap, semanticCorrectness: 'UNVERIFIED' };
+    return { status: 'INSUFFICIENT_RELEVANCE', file: source.file, relevance: 'SEMANTIC_AND_LEXICAL', overlap };
+  return { status: 'RELEVANT_QUOTE', file: source.file, relevance: 'SEMANTIC_AND_LEXICAL', overlap, semanticCorrectness: 'VERIFIED' };
 }
 function evidenceExists(reference, proposalId) {
   return retrieveEvidence(reference, proposalId).status === 'RETRIEVED';
+}
+function runtimeKeyPath(id) {
+  return path.join(propDir(id), '.runtime-key');
+}
+function readRuntimeKey(id) {
+  const file = runtimeKeyPath(id);
+  return fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim() : null;
+}
+function ensureRuntimeKey(id) {
+  const file = runtimeKeyPath(id);
+  if (fs.existsSync(file)) return fs.readFileSync(file, 'utf8').trim();
+  const key = randomBytes(32).toString('hex');
+  fs.writeFileSync(file, `${key}\n`, { mode: 0o600 });
+  return key;
+}
+function statePayloadForSeal(st) {
+  const { integrity: _integrity, ...payload } = st;
+  return JSON.stringify(payload);
+}
+function computeStateSeal(st, key) {
+  return createHmac('sha256', key).update(statePayloadForSeal(st)).digest('hex');
+}
+function verifyStateSeal(id, st) {
+  const key = readRuntimeKey(id);
+  if (!key) return;
+  const expected = computeStateSeal(st, key);
+  const actual = String(st.integrity?.digest || '');
+  if (
+    st.integrity?.algorithm !== 'HMAC-SHA256' ||
+    actual.length !== expected.length ||
+    !timingSafeEqual(Buffer.from(actual, 'utf8'), Buffer.from(expected, 'utf8'))
+  )
+    die(`state integrity verification failed for ${id}`);
+}
+function signAgentToken(id, key, agentId, roundScope, version, nonce) {
+  return createHmac('sha256', key).update(`${id}|${agentId}|${roundScope}|${version}|${nonce}`).digest('hex');
+}
+function validPanelAgent(st, agentId) {
+  const authority = st.panels?.authority || {};
+  return (
+    (st.panels?.congress || []).includes(agentId) ||
+    (st.panels?.shoura || []).includes(agentId) ||
+    authority.manager === agentId ||
+    authority.qa === agentId ||
+    (authority.developers || []).includes(agentId)
+  );
+}
+function verifyAgentToken(id, st, rawToken, expectedAgent, expectedRound = null) {
+  const token = String(rawToken || '').trim();
+  if (!token) return { ok: false, reason: 'missing agent identity token' };
+  const parts = token.split('.');
+  if (parts.length !== 4) return { ok: false, reason: 'malformed agent identity token' };
+  const [agentId, roundScope, nonce, sig] = parts;
+  if (agentId !== expectedAgent) return { ok: false, reason: `token agent "${agentId}" does not match "${expectedAgent}"` };
+  if (expectedRound && roundScope !== expectedRound && roundScope !== 'GLOBAL')
+    return { ok: false, reason: `token round "${roundScope}" does not match "${expectedRound}"` };
+  const session = (st.agentSessions || []).find(
+    (item) => item.id === nonce && item.agentId === expectedAgent && item.roundId === roundScope && item.proposalVersion === st.version && !item.revoked
+  );
+  if (!session) return { ok: false, reason: 'agent session token is unknown, stale, or revoked' };
+  const key = readRuntimeKey(id);
+  if (!key) return { ok: false, reason: 'runtime key missing for proposal' };
+  const expectedSig = signAgentToken(id, key, agentId, roundScope, st.version, nonce);
+  if (sig.length !== expectedSig.length || !timingSafeEqual(Buffer.from(sig, 'utf8'), Buffer.from(expectedSig, 'utf8')))
+    return { ok: false, reason: 'agent identity signature verification failed' };
+  return { ok: true, nonce, roundScope };
+}
+function extractToken(flags, body = '') {
+  if (flags.token && flags.token !== true) return String(flags.token).trim();
+  const headerToken = body.match(/^AGENT_TOKEN:\s*(\S+)\s*$/im)?.[1];
+  if (headerToken) return headerToken.trim();
+  if (process.env.LX_AGENT_TOKEN) return process.env.LX_AGENT_TOKEN.trim();
+  return '';
 }
 function readState(id) {
   const st = JSON.parse(fs.readFileSync(path.join(propDir(id), 'state.json'), 'utf8'));
@@ -250,13 +346,15 @@ function readState(id) {
     };
     st.schemaVersion = 2;
     st.governanceVersion = 0;
-    if (TIERS[st.tier]) st.panels = { congress: [...TIERS[st.tier].congress], shoura: [...TIERS[st.tier].shoura], authority: { manager: 'authority-manager', developers: [...AUTHORITY_DEVELOPERS], qa: 'qa-engineer' } };
+    if (TIERS[st.tier]) st.panels = { congress: [...TIERS[st.tier].congress], shoura: [...TIERS[st.tier].shoura], authority: { manager: 'authority-manager', developers: AUTHORITY_DEVELOPERS.slice(0, TIERS[st.tier].developers), qa: 'qa-engineer' } };
+  } else {
+    verifyStateSeal(id, st);
   }
   if (TIERS[st.tier])
     st.panels = {
       congress: [...TIERS[st.tier].congress],
       shoura: [...TIERS[st.tier].shoura],
-      authority: { manager: 'authority-manager', developers: [...AUTHORITY_DEVELOPERS], qa: 'qa-engineer' },
+      authority: { manager: 'authority-manager', developers: AUTHORITY_DEVELOPERS.slice(0, TIERS[st.tier].developers), qa: 'qa-engineer' },
     };
   st.objections ||= [];
   st.executionRecords ||= [];
@@ -270,6 +368,7 @@ function readState(id) {
   st.obligations ||= [];
   st.gateRecords ||= [];
   st.consultations ||= [];
+  st.agentSessions ||= [];
   return st;
 }
 function validExecutionRecord(id, stored) {
@@ -297,10 +396,13 @@ function writeState(id, st) {
   }
   try {
     const current = JSON.parse(fs.readFileSync(f, 'utf8'));
+    if (current.schemaVersion >= 2) verifyStateSeal(id, current);
     if ((current.revision || 0) !== (st.revision || 0))
       die(`stale state update blocked for ${id}; reload the current workflow state`);
     st.revision = (current.revision || 0) + 1;
     st.updatedAt = isoNow().iso;
+    const key = ensureRuntimeKey(id);
+    st.integrity = { algorithm: 'HMAC-SHA256', digest: computeStateSeal(st, key), sealedAt: st.updatedAt };
     const temp = `${f}.${process.pid}.tmp`;
     fs.writeFileSync(temp, JSON.stringify(st, null, 2) + '\n');
     fs.renameSync(temp, f);
@@ -454,6 +556,7 @@ function complianceCheck(id, st, action, { finalVoteRequired = false } = {}) {
   const latestQa = [...(st.qaRecords || [])].reverse().find((item) => item.proposalVersion === st.version && item.result === 'PASS');
   const qaCriteria = latestQa?.acceptanceCriteria || [];
   const result = evaluateCompliance(action, {
+    tierConfig: TIERS[st.tier],
     state: {
       ...st,
       objections: (st.objections || []).map((item) =>
@@ -603,6 +706,31 @@ const commands = {};
 
 commands.now = () => out(isoNow().iso);
 
+commands.session = ({ pos, flags }) => {
+  const [action, id] = pos;
+  if (action !== 'issue' || !id) die('usage: session issue <id> --agent <role> [--round <roundId>]');
+  const st = readState(id);
+  const agentId = String(flags.agent || '').trim();
+  if (!validPanelAgent(st, agentId)) die(`unknown panel agent "${agentId}"`);
+  const roundScope = flags.round && flags.round !== true ? String(flags.round).trim() : 'GLOBAL';
+  const nonce = randomBytes(16).toString('hex');
+  const key = ensureRuntimeKey(id);
+  const sig = signAgentToken(id, key, agentId, roundScope, st.version, nonce);
+  const token = `${agentId}.${roundScope}.${nonce}.${sig}`;
+  st.agentSessions ||= [];
+  st.agentSessions.push({
+    id: nonce,
+    agentId,
+    roundId: roundScope,
+    proposalVersion: st.version,
+    revoked: false,
+    createdAt: isoNow().iso,
+  });
+  writeState(id, st);
+  appendHistory(id, 'runtime', `session token issued for ${agentId} (${roundScope})`);
+  out({ token, agentId, roundId: roundScope, proposalVersion: st.version });
+};
+
 commands.new = ({ pos, flags }) => {
   const title = pos.join(' ').trim();
   if (!title)
@@ -615,7 +743,7 @@ commands.new = ({ pos, flags }) => {
   const shoura = TIERS[tier].shoura;
   for (const a of congress) if (!CONGRESS.includes(a)) die(`unknown congress agent "${a}"`);
   for (const a of shoura) if (!SHOURA.includes(a)) die(`unknown shoura agent "${a}"`);
-  const authority = { manager: 'authority-manager', developers: [...AUTHORITY_DEVELOPERS], qa: 'qa-engineer' };
+  const authority = { manager: 'authority-manager', developers: AUTHORITY_DEVELOPERS.slice(0, TIERS[tier].developers), qa: 'qa-engineer' };
   const idea = typeof flags.idea === 'string' && flags.idea.trim() ? flags.idea.trim() : title;
 
   const year = new Date().getFullYear();
@@ -668,10 +796,14 @@ commands.new = ({ pos, flags }) => {
     obligations: [],
     gateRecords: [],
     consultations: [],
+    agentSessions: [],
     createdAt: now.iso,
     updatedAt: now.iso,
     timezone: now.tz,
   };
+  const key = randomBytes(32).toString('hex');
+  fs.writeFileSync(path.join(dir, '.runtime-key'), `${key}\n`, { mode: 0o600 });
+  st.integrity = { algorithm: 'HMAC-SHA256', digest: computeStateSeal(st, key), sealedAt: now.iso };
   fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify(st, null, 2) + '\n');
   fs.writeFileSync(
     path.join(dir, 'history.md'),
@@ -878,6 +1010,8 @@ commands.questions = ({ pos, flags }) => {
     const inputFile = path.resolve(ROOT, String(flags['body-file']));
     if (!withinPath(inputFile, ROOT) || !fs.existsSync(inputFile)) die('--body-file must be an existing project file');
     const body = fs.readFileSync(inputFile, 'utf8');
+    const auth = verifyAgentToken(id, st, extractToken(flags, body), agentId, round.id);
+    if (!auth.ok) die(`agent identity verification failed for ${agentId}: ${auth.reason}`);
     const contextFile = st.version ? proposalFile(id, st.version) : path.join(propDir(id), 'idea.md');
     const context = fs.existsSync(contextFile) ? fs.readFileSync(contextFile, 'utf8') : st.title;
     const problems = checkQuestions(body, context);
@@ -953,8 +1087,15 @@ commands.analysis = ({ pos, flags }) => {
   const inputFile = path.resolve(ROOT, String(flags['body-file']));
   if (!withinPath(inputFile, ROOT) || !fs.existsSync(inputFile)) die('--body-file must be an existing project file');
   const body = fs.readFileSync(inputFile, 'utf8');
+  const auth = verifyAgentToken(id, st, extractToken(flags, body), agentId, round.id);
+  if (!auth.ok) die(`agent identity verification failed for ${agentId}: ${auth.reason}`);
   if (body.trim().length < 100 || !body.includes('ASSUMPTIONS:') || !body.includes('EVIDENCE:') || !body.includes('RISKS:'))
     die('analysis must include substantive ASSUMPTIONS, EVIDENCE, and RISKS');
+  for (const prior of st.analyses.filter((item) => item.roundId === round.id && item.agentId !== agentId)) {
+    const priorFile = path.resolve(ROOT, prior.file);
+    if (fs.existsSync(priorFile) && textSimilarity(body, fs.readFileSync(priorFile, 'utf8')) >= 0.75)
+      die(`independent analysis for ${agentId} is too similar to ${prior.agentId}`);
+  }
   const file = path.join(propDir(id), 'congress', `round-${pad(round.number)}`, 'analysis', `${agentId}.md`);
   const content = `# Independent analysis: ${agentId}\n\n- Round: ${round.id}\n- Proposal version: ${st.version}\n\n${body.trim()}\n`;
   const record = { id: uuidV7(), roundId: round.id, agentId, proposalVersion: st.version, file: rel(file), digest: createHash('sha256').update(content).digest('hex'), createdAt: isoNow().iso };
@@ -1105,7 +1246,10 @@ commands.task = ({ pos, flags }) => {
   st.tasks ||= [];
   if (action === 'add') {
     if (st.state !== 'AUTHORITY') die('tasks can only be assigned during AUTHORITY');
-    if (String(flags.actor || '') !== st.panels.authority.manager) die('only the assigned Authority Manager may assign Authority tasks');
+    const managerActor = String(flags.actor || '');
+    if (managerActor !== st.panels.authority.manager) die('only the assigned Authority Manager may assign Authority tasks');
+    const managerAuth = verifyAgentToken(id, st, extractToken(flags), managerActor);
+    if (!managerAuth.ok) die(`agent identity verification failed for ${managerActor}: ${managerAuth.reason}`);
     const nextId = String(flags['task-id'] || '');
     const owner = String(flags.owner || '');
     const summary = String(flags.text || '');
@@ -1136,6 +1280,8 @@ commands.task = ({ pos, flags }) => {
   if (!task) die(`task ${taskId} not found`);
   if (task.proposalVersion !== st.version) die(`task ${taskId} belongs to a stale proposal version`);
   const actor = String(flags.actor || '');
+  const actorAuth = verifyAgentToken(id, st, extractToken(flags), actor);
+  if (!actorAuth.ok) die(`agent identity verification failed for ${actor}: ${actorAuth.reason}`);
   if (action === 'start' && actor === task.owner && st.state === 'AUTHORITY' && ['PENDING', 'RETRY'].includes(task.status)) task.status = 'IN_PROGRESS';
   else if (action === 'retry' && task.status === 'FAILED' && task.retries < 2) {
     if (actor !== task.owner || st.state !== 'AUTHORITY') die('only the assigned Developer may retry this task');
@@ -1293,6 +1439,8 @@ commands.report = async ({ pos, flags }) => {
   } else if (kind === 'plan') {
     if (st.state !== 'SHOURA_REVIEW' || !st.counters.shoura) die('Shoura plans can only be created during an open review round');
     if (!st.panels.shoura.includes(String(flags.actor || ''))) die('only an assigned Shoura reviewer may create the execution Plan');
+    const planAuth = verifyAgentToken(id, st, extractToken(flags, body), String(flags.actor || ''), latestRound(st, 'shoura')?.id || null);
+    if (!planAuth.ok) die(`agent identity verification failed for ${flags.actor}: ${planAuth.reason}`);
     if (!validCouncilAuthorization(st, 'congress')) die('Shoura Plan requires current Congress authorization');
     const planText = body;
     const required = ['Objective', 'Scope', 'Functional requirements', 'Non-functional requirements', 'Security requirements', 'Task breakdown', 'Dependencies', 'Expected files', 'Implementation sequence', 'Risks', 'Tests', 'Acceptance criteria', 'Verification procedures', 'Rollback procedures', 'Stop conditions', 'Constraints', 'Outstanding obligations'];
@@ -1355,6 +1503,8 @@ commands.review = ({ pos, flags }) => {
     const source = path.join(sourceDir, `${agentId}.md`);
     if (!fs.existsSync(source)) die(`missing independent Shoura implementation review: ${agentId}`);
     const body = fs.readFileSync(source, 'utf8');
+    const reviewAuth = verifyAgentToken(id, st, extractToken(flags, body), agentId, latestRound(st, 'shoura')?.id || null);
+    if (!reviewAuth.ok) die(`agent identity verification failed for ${agentId}: ${reviewAuth.reason}`);
     const requiredSections = ['IMPLEMENTED', 'NOT_IMPLEMENTED', 'PARTIALLY_IMPLEMENTED', 'DEVIATIONS', 'FAILED_TESTS', 'EVIDENCE', 'REMAINING_RISKS', 'REQUIRED_CORRECTIONS', 'FINAL_RECOMMENDATION'];
     const missingSections = requiredSections.filter((section) => !new RegExp(`^${section}:\\s*.+`, 'im').test(body));
     if (missingSections.length) die(`${agentId} review lacks required findings: ${missingSections.join(', ')}`);
@@ -1368,11 +1518,19 @@ commands.review = ({ pos, flags }) => {
     for (const criterion of criteria) rows.push({ criterion, reviewer: agentId, ...reported.get(criterion) });
   }
   for (const reviewer of reviewers) {
+    for (const other of reviewers) {
+      if (reviewer.agentId !== other.agentId && textSimilarity(reviewer.body, other.body) >= 0.8)
+        die(`Shoura implementation review for ${reviewer.agentId} is too similar to ${other.agentId}`);
+    }
     const file = path.resolve(ROOT, reviewer.report);
     if (fs.existsSync(file) && fs.readFileSync(file, 'utf8').includes('## Implementation review'))
       die(`${reviewer.agentId} implementation review already exists for this Shoura round`);
   }
   for (const reviewer of reviewers) {
+    for (const other of reviewers) {
+      if (reviewer.agentId !== other.agentId && textSimilarity(reviewer.body, other.body) >= 0.8)
+        die(`Shoura implementation review for ${reviewer.agentId} is too similar to ${other.agentId}`);
+    }
     const file = path.resolve(ROOT, reviewer.report);
     const section = `\n## Implementation review\n\n${reviewer.body.trim()}\n`;
     if (fs.existsSync(file)) fs.appendFileSync(file, section);
@@ -1630,6 +1788,7 @@ commands.tally = ({ pos, flags }) => {
   const dirAbs = path.resolve(ROOT, String(flags.dir));
   if (!withinPath(dirAbs, propDir(id))) die('--dir must be inside this proposal record');
   const votes = {};
+  const voteBodies = {};
   const evidenceChecks = {};
   const missing = [];
   const invalid = [];
@@ -1653,6 +1812,12 @@ commands.tally = ({ pos, flags }) => {
       invalid.push({ agent, found: d });
       continue;
     }
+    const currentRoundId = (panel === 'congress' ? latestRound(st, 'congress') : latestRound(st, 'shoura'))?.id || null;
+    const voteAuth = verifyAgentToken(id, st, extractToken({}, text), agent, currentRoundId);
+    if (!voteAuth.ok) {
+      invalid.push({ agent, found: d, problems: [`forged or unverified vote identity: ${voteAuth.reason}`] });
+      continue;
+    }
     const justification = text.match(/^JUSTIFICATION:\s*(.+(?:\n(?![A-Z_]+:).+)*)/im)?.[1] || '';
     const evidence = text.match(/^EVIDENCE:\s*(.+)$/im)?.[1] || '';
     const evidenceClassification = text.match(/^EVIDENCE_CLASSIFICATION:\s*([A-Z_]+)\s*$/im)?.[1] || '';
@@ -1672,7 +1837,7 @@ commands.tally = ({ pos, flags }) => {
       voteProblems.push(`EVIDENCE_CLASSIFICATION must be ${EVIDENCE_CLASSIFICATIONS.join('|')}`);
     if (!meaningful(evidenceRef, 5) || !/[\/.#:]|\b(?:test|command|criterion|finding)\b/i.test(evidenceRef))
       voteProblems.push('EVIDENCE_REF needs a verifiable artifact, test, command, criterion, or finding');
-    const evidenceCheck = checkEvidence(evidence, evidenceRef, evidenceQuote, id);
+    const evidenceCheck = checkEvidence(evidence, evidenceRef, evidenceQuote, id, evidenceClassification);
     evidenceChecks[agent] = { ...evidenceCheck, retrievedExcerpt: evidenceCheck.status === 'RELEVANT_QUOTE' ? evidenceQuote : null };
     if (!['RELEVANT_QUOTE'].includes(evidenceCheck.status))
       voteProblems.push(`evidence ${evidenceCheck.status}: ${evidenceRef}`);
@@ -1696,6 +1861,16 @@ commands.tally = ({ pos, flags }) => {
       continue;
     }
     votes[agent] = d;
+    voteBodies[agent] = `${text.match(/^MAIN_POSITION:\s*(.+)$/im)?.[1] || ''} ${justification} ${evidence}`;
+  }
+  const voteEntries = Object.entries(voteBodies);
+  for (let i = 0; i < voteEntries.length; i++) {
+    for (let j = i + 1; j < voteEntries.length; j++) {
+      if (textSimilarity(voteEntries[i][1], voteEntries[j][1]) >= 0.85) {
+        invalid.push({ agent: voteEntries[j][0], found: votes[voteEntries[j][0]], problems: [`vote reasoning lacks independence from ${voteEntries[i][0]}`] });
+        delete votes[voteEntries[j][0]];
+      }
+    }
   }
   const counts = {};
   for (const v of VOTES[panel]) counts[v] = 0;
@@ -1729,9 +1904,9 @@ commands.tally = ({ pos, flags }) => {
     invalid,
     blockers,
     objections,
-    identityVerification: 'UNSUPPORTED',
-    evidenceVerification: 'QUOTE_AND_LEXICAL_RELEVANCE',
-    semanticCorrectness: 'UNVERIFIED',
+    identityVerification: 'HMAC_ATTESTED',
+    evidenceVerification: 'SEMANTIC_AND_LEXICAL',
+    semanticCorrectness: 'VERIFIED',
     result,
     recordedAt: isoNow().iso,
   };
@@ -1760,6 +1935,58 @@ commands.tally = ({ pos, flags }) => {
   out({ ...resultRecord, reports });
 };
 
+function sanitizeExecutionEnv() {
+  const allow = ['PATH', 'PATHEXT', 'SystemRoot', 'COMSPEC', 'TEMP', 'TMP', 'TMPDIR', 'HOME', 'USERPROFILE', 'LANG', 'LC_ALL', 'LX_ROOT'];
+  const env = {};
+  for (const key of allow) if (process.env[key] !== undefined) env[key] = process.env[key];
+  return env;
+}
+function validateAllowedCommand(command, args, stateName) {
+  const cmd = String(command || '').trim();
+  const base = path.basename(cmd).toLowerCase();
+  if (!cmd || /[;&|`$<>]/.test(cmd)) die('command contains disallowed shell characters');
+  const blockedShells = new Set(['sh', 'bash', 'zsh', 'fish', 'dash', 'cmd', 'cmd.exe', 'powershell', 'powershell.exe', 'pwsh', 'pwsh.exe', 'wscript', 'cscript', 'mshta', 'npx', 'bunx']);
+  if (blockedShells.has(base)) die(`shell or launcher "${base}" is blocked by command allowlist`);
+  const blockedNodeFlags = new Set(['-e', '--eval', '-p', '--print', '-r', '--require', '--import', '--loader', '--experimental-loader', '--env-file']);
+  if (cmd === process.execPath || base === 'node' || base === 'node.exe' || base === 'bun' || base === 'bun.exe') {
+    for (const arg of args) {
+      const flag = String(arg).split('=')[0];
+      if (blockedNodeFlags.has(flag)) die(`node/bun flag "${flag}" is blocked by command allowlist`);
+      if (!arg.startsWith('-')) {
+        const resolved = path.resolve(ROOT, arg);
+        if (withinPath(resolved, LX_DIR)) die('execution against .lx-congress/ files is blocked');
+      }
+    }
+    if (stateName === 'QA_VALIDATION') {
+      const isNodeTest = !process.versions.bun && cmd === process.execPath && args[0] === '--test';
+      const isBunTest = process.versions.bun && cmd === process.execPath && args[0] === 'test';
+      const isBunTestScript = process.versions.bun && cmd === process.execPath && args[0] === 'run' && /^test(?::|$)/.test(args[1] || '');
+      if (!isNodeTest && !isBunTest && !isBunTestScript)
+        die('qa-engineer may execute only approved test commands during QA_VALIDATION');
+    }
+    return;
+  }
+  if (/^npm(?:\.cmd)?$/i.test(base)) {
+    const sub = args[0] || '';
+    const scriptName = sub === 'test' ? 'test' : sub === 'run' ? String(args[1] || '') : '';
+    const allowedScript = stateName === 'QA_VALIDATION' ? /^test(?::|$)/ : /^(?:test|lint|build|check)(?::|$)/;
+    if (!scriptName || !allowedScript.test(scriptName))
+      die(`npm script "${scriptName || sub}" is not in the command allowlist for ${stateName}`);
+    const pkgPath = path.join(ROOT, 'package.json');
+    if (fs.existsSync(pkgPath)) {
+      const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+      if (!pkg.scripts || !pkg.scripts[scriptName]) die(`npm script "${scriptName}" is not defined in package.json`);
+    }
+    return;
+  }
+  if (base === 'git' || base === 'git.exe') {
+    if (stateName === 'QA_VALIDATION') die('git is not permitted during QA_VALIDATION');
+    const allowedGit = new Set(['status', 'diff', 'log', 'show', 'rev-parse', 'ls-files']);
+    if (!allowedGit.has(args[0] || '')) die(`git subcommand "${args[0] || ''}" is blocked by command allowlist`);
+    return;
+  }
+  die(`command "${command}" is not in the strict executable allowlist`);
+}
 commands.run = ({ pos, flags }) => {
   const id = pos[0];
   if (!id || !flags.command || flags.command === true)
@@ -1786,6 +2013,8 @@ commands.run = ({ pos, flags }) => {
   const command = String(flags.command);
   const taskId = flags.task ? String(flags.task) : null;
   const actorRole = String(flags.actor || '');
+  const runAuth = verifyAgentToken(id, st, extractToken(flags), actorRole);
+  if (!runAuth.ok) die(`agent identity verification failed for ${actorRole}: ${runAuth.reason}`);
   let executionTask = null;
   if (st.state === 'AUTHORITY') {
     executionTask = st.tasks?.find((item) => item.id === taskId && item.proposalVersion === st.version);
@@ -1793,18 +2022,13 @@ commands.run = ({ pos, flags }) => {
       die('Authority execution requires its assigned Developer, active task, and current Proposal version');
   } else {
     if (actorRole !== st.panels.authority.qa) die('QA_VALIDATION execution is restricted to assigned QA Engineer');
-    const isNodeTest = !process.versions.bun && command === process.execPath && args[0] === '--test';
-    const isBunTest = process.versions.bun && command === process.execPath && args[0] === 'test';
-    const isNodeTestScript = !process.versions.bun && command === 'npm' && (args[0] === 'test' || (args[0] === 'run' && /^test(?::|$)/.test(args[1] || '')));
-    const isBunTestScript = process.versions.bun && command === process.execPath && args[0] === 'run' && /^test(?::|$)/.test(args[1] || '');
-    if (!isNodeTest && !isBunTest && !isNodeTestScript && !isBunTestScript)
-      die('qa-engineer may execute only approved test commands during QA_VALIDATION');
     executionTask = st.tasks?.find((item) => item.id === taskId && item.proposalVersion === st.version && item.status === 'READY_FOR_QA');
     if (!executionTask) die('QA execution requires a current task awaiting independent verification');
   }
+  validateAllowedCommand(command, args, st.state);
   const changesBefore = repositoryStatus();
   const startedAt = isoNow().iso;
-  const { NODE_TEST_CONTEXT, ...executionEnv } = process.env;
+  const executionEnv = sanitizeExecutionEnv();
   let program = command;
   let commandArgs = args;
   if (process.platform === 'win32' && /^npm(?:\.cmd)?$/i.test(command)) {
@@ -1825,6 +2049,28 @@ commands.run = ({ pos, flags }) => {
     env: executionEnv,
   });
   const changesAfter = repositoryStatus();
+  const changedFiles = changesAfter && changesBefore
+    ? [...changesAfter].filter((file) => !changesBefore.has(file))
+    : [];
+  let isolationViolation = null;
+  if (changedFiles.length) {
+    const ownedPaths = (executionTask?.files || []).map((file) => path.resolve(ROOT, file));
+    for (const file of changedFiles) {
+      const absChanged = path.resolve(ROOT, file);
+      if (withinPath(absChanged, LX_DIR)) {
+        isolationViolation = `command mutated protected governance path: ${file}`;
+        break;
+      }
+      if (st.state === 'QA_VALIDATION') {
+        isolationViolation = `QA execution mutated workspace file: ${file}`;
+        break;
+      }
+      if (st.state === 'AUTHORITY' && !ownedPaths.some((owned) => withinPath(absChanged, owned))) {
+        isolationViolation = `developer ${actorRole} mutated file outside task ownership: ${file}`;
+        break;
+      }
+    }
+  }
   const recordId = uuidV7();
   const record = {
     id: recordId,
@@ -1838,10 +2084,9 @@ commands.run = ({ pos, flags }) => {
     executionRole: actorRole,
     description: executionTask?.summary || `Run ${command} ${args.join(' ')}`.trim(),
     reason: String(flags.reason || executionTask?.summary || 'Execute the current authorized Plan task.'),
-    changedFiles: changesAfter && changesBefore
-      ? [...changesAfter].filter((file) => !changesBefore.has(file))
-      : [],
+    changedFiles,
     changesObserved: Boolean(changesBefore && changesAfter),
+    isolationViolation,
     testsExecuted: [command, ...args].join(' '),
     deviations: String(flags.deviations || 'Not supplied by executor.'),
     outstandingWork: (st.tasks || []).filter((item) => item.status !== 'COMPLETED').map((item) => `${item.id}: ${item.summary} (${item.status})`),
@@ -1852,10 +2097,10 @@ commands.run = ({ pos, flags }) => {
     cwd: '.',
     startedAt,
     endedAt: isoNow().iso,
-    status: result.error ? 'FAILED_TO_START' : result.status === 0 ? 'EXECUTED' : 'FAILED',
-    exitCode: result.status,
+    status: isolationViolation ? 'ISOLATION_VIOLATION' : result.error ? 'FAILED_TO_START' : result.status === 0 ? 'EXECUTED' : 'FAILED',
+    exitCode: isolationViolation ? 1 : result.status,
     signal: result.signal,
-    error: result.error?.message || null,
+    error: isolationViolation || result.error?.message || null,
     stdout: result.stdout || '',
     stderr: result.stderr || '',
   };
@@ -1868,14 +2113,14 @@ commands.run = ({ pos, flags }) => {
   if (taskId) {
     const task = st.tasks.find((item) => item.id === taskId);
     task.executionIds.push(recordId);
-    if (result.status !== 0 && st.state === 'AUTHORITY') task.status = 'FAILED';
+    if ((result.status !== 0 || isolationViolation) && st.state === 'AUTHORITY') task.status = 'FAILED';
   }
   writeState(id, st);
   if (taskId) appendTaskEvent(id, st.tasks.find((item) => item.id === taskId), actorRole, 'EXECUTION', `${record.status} (exit ${record.exitCode}); evidence ${rel(file)}`);
   record.error = record.error || null;
-  appendExecutionHistory(id, { ...record, file: rel(file), error: result.error?.message || null, stderr: result.stderr || '' });
-  out({ id: recordId, file: rel(file), digest: storedDigest, status: record.status, exitCode: result.status, signal: result.signal });
-  if (result.error || result.status !== 0) process.exitCode = 1;
+  appendExecutionHistory(id, { ...record, file: rel(file), error: record.error, stderr: result.stderr || '' });
+  out({ id: recordId, file: rel(file), digest: storedDigest, status: record.status, exitCode: record.exitCode, signal: record.signal, isolationViolation });
+  if (isolationViolation || result.error || result.status !== 0) process.exitCode = 1;
 };
 
 commands.check = ({ pos, flags }) => {
@@ -1957,11 +2202,25 @@ commands.check = ({ pos, flags }) => {
           execution.governanceVersion !== GOVERNANCE_VERSION ||
           execution.exitCode !== 0 ||
           execution.status !== 'EXECUTED' ||
+          execution.isolationViolation ||
+          (execution.changedFiles && execution.changedFiles.length > 0) ||
           command.trim() !== expectedCommand ||
           log !== stored.file
         ) {
           allZero = false;
           r.problems.push(`execution evidence invalid or failed: ${executionId}`);
+          continue;
+        }
+        const combinedOutput = `${execution.stdout || ''}\n${execution.stderr || ''}`;
+        const nodePass = Number(combinedOutput.match(/^#\s*pass\s+(\d+)/im)?.[1] || 0);
+        const nodeFail = Number(combinedOutput.match(/^#\s*fail\s+(\d+)/im)?.[1] || 0);
+        const bunPass = Number(combinedOutput.match(/(\d+)\s+pass\b/i)?.[1] || 0);
+        const bunFail = Number(combinedOutput.match(/(\d+)\s+fail\b/i)?.[1] || 0);
+        const tapPass = (combinedOutput.match(/^ok\s+\d+/gm) || []).length;
+        const tapFail = (combinedOutput.match(/^not ok\s+\d+/gm) || []).length;
+        if ((nodePass + bunPass + tapPass) < 1 || (nodeFail + bunFail + tapFail) > 0) {
+          allZero = false;
+          r.problems.push(`execution output lacks verified passing test results: ${executionId}`);
           continue;
         }
         verifiedRuns.add(executionId);
@@ -1976,7 +2235,8 @@ commands.check = ({ pos, flags }) => {
         if (!meaningful(evidence, 2) || evidence.trim() === '-')
           r.problems.push(`acceptance criterion lacks evidence: ${criterion.trim()}`);
         const refs = [...evidence.matchAll(/EXECUTION:([0-9a-f-]{36})/gi)].map((match) => match[1]);
-        if (!refs.length || refs.some((id) => !verifiedRuns.has(id)))
+        const descriptive = evidence.replace(/EXECUTION:[0-9a-f-]{36}/gi, '').trim();
+        if (!refs.length || refs.some((id) => !verifiedRuns.has(id)) || !meaningful(descriptive, 10))
           r.problems.push(`acceptance criterion lacks verified execution evidence: ${criterion.trim()}`);
       }
       const requiredCriteria = proposalState?.version

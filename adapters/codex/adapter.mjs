@@ -23,8 +23,8 @@ export function build({ coreDir, adapterDir, outDir, version }) {
     description:
       'Multi-agent engineering governance: Congress proposes, Shoura reviews, The Authority executes, and the President decides.',
     author: { name: 'Mohammed Elrefai' },
-    repository: 'https://github.com/OWNER/REPO',
-    license: 'MIT',
+    repository: 'https://github.com/elrefai99/The-Authority-Congress',
+    license: 'Apache-2.0',
     keywords: ['codex', 'multi-agent', 'software-engineering', 'governance'],
   };
   fs.mkdirSync(path.join(pluginRoot, '.codex-plugin'), { recursive: true });

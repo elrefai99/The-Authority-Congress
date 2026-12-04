@@ -33,7 +33,8 @@ export function build({ coreDir, adapterDir, outDir, version }) {
           '/tac-shoura review this plan',
         ],
         author: { name: 'Mohammed Elrefai' },
-        license: 'MIT',
+        repository: 'https://github.com/elrefai99/The-Authority-Congress',
+        license: 'Apache-2.0',
       },
       null,
       2

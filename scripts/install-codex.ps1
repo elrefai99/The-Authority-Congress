@@ -12,7 +12,7 @@ if (-not (Test-Path -LiteralPath $Target -PathType Container)) {
 }
 
 $SkillsSource = Join-Path $RepoRoot 'adapters/codex/skills'
-$AgentsSource = Join-Path $RepoRoot 'dist/codex/lx-congress/codex-agents'
+$AgentsSource = Join-Path $RepoRoot 'dist/codex/lx-congress/agents'
 $RuntimeSource = Join-Path $RepoRoot 'core/runtime'
 $KitSource = Join-Path $RepoRoot 'core'
 
@@ -42,7 +42,7 @@ $skillNames = @('tac', 'tac-congress', 'tac-shoura', 'tac-authority', 'tac-veto'
 for ($i = 0; $i -lt $skillNames.Count; $i++) {
     Copy-Item -Path (Join-Path (Join-Path $SkillsSource $skillNames[$i]) '*') -Destination $destinations[$i] -Recurse -Force
 }
-Copy-Item -Path (Join-Path $AgentsSource '*.toml') -Destination $destinations[6] -Force
+Copy-Item -Path (Join-Path $AgentsSource '*.md') -Destination $destinations[6] -Force
 Copy-Item -Path (Join-Path $RuntimeSource '*') -Destination $destinations[7] -Recurse -Force
 Copy-Item -Path (Join-Path $KitSource 'shared/*') -Destination $destinations[8] -Recurse -Force
 Copy-Item -Path (Join-Path $KitSource 'workflow/*') -Destination $destinations[8] -Recurse -Force

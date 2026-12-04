@@ -25,7 +25,8 @@ export function build({ coreDir, adapterDir, outDir, version }) {
         description:
           'Self-contained governance workflow: Congress proposes, Shoura reviews, The Authority executes, and the President decides.',
         author: { name: 'Mohammed Elrefai' },
-        license: 'MIT',
+        repository: 'https://github.com/elrefai99/The-Authority-Congress',
+        license: 'Apache-2.0',
         keywords: ['governance', 'coding-agent', 'multi-agent'],
         logo: 'assets/authority-congress-horizontal-2400.png',
       },
