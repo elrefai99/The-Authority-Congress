@@ -8,6 +8,17 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const coreDir = path.join(here, 'core');
 const version = JSON.parse(fs.readFileSync(path.join(here, 'package.json'), 'utf8')).version;
+
+function copyDir(src, dst) {
+  fs.mkdirSync(dst, { recursive: true });
+  for (const ent of fs.readdirSync(src, { withFileTypes: true })) {
+    const from = path.join(src, ent.name);
+    const to = path.join(dst, ent.name);
+    if (ent.isDirectory()) copyDir(from, to);
+    else fs.copyFileSync(from, to);
+  }
+}
+
 const argv = process.argv.slice(2);
 const ti = argv.indexOf('--target');
 const available = fs
@@ -37,6 +48,26 @@ for (const t of targets) {
     path.join(res.pluginRoot, 'references', 'adapter-capabilities.json')
   );
   fs.copyFileSync(path.join(coreDir, 'governance.json'), path.join(res.pluginRoot, 'references', 'governance.json'));
+  if (t !== 'claude-code') {
+    const roles = JSON.parse(fs.readFileSync(path.join(coreDir, 'roles.json'), 'utf8')).roles;
+    const skillRoles = {
+      tac: roles.map((role) => role.id),
+      'tac-congress': roles.filter((role) => role.authority === 'congress').map((role) => role.id),
+      'tac-shoura': roles.filter((role) => role.authority === 'shoura').map((role) => role.id),
+      'tac-authority': ['authority-manager'],
+    };
+    for (const [name, roleIds] of Object.entries(skillRoles)) {
+      const skillRoot = path.join(res.pluginRoot, 'skills', name);
+      copyDir(path.join(res.pluginRoot, 'references'), path.join(skillRoot, 'references'));
+      copyDir(path.join(res.pluginRoot, 'templates'), path.join(skillRoot, 'templates'));
+      copyDir(path.join(res.pluginRoot, 'scripts'), path.join(skillRoot, 'scripts'));
+      const roleRoot = path.join(skillRoot, 'references', 'roles');
+      fs.mkdirSync(roleRoot, { recursive: true });
+      for (const roleId of roleIds) {
+        fs.copyFileSync(path.join(res.pluginRoot, 'agents', `${roleId}.md`), path.join(roleRoot, `${roleId}.md`));
+      }
+    }
+  }
   const packageDir = path.join(here, 'plugins', t, 'lx-congress');
   fs.rmSync(packageDir, { recursive: true, force: true });
   fs.cpSync(res.pluginRoot, packageDir, { recursive: true });
