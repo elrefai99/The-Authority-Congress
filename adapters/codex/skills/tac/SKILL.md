@@ -13,7 +13,7 @@ Treat `$tac` and every `$tac-*` command as the start of an active discussion, no
 
 ## Package resources
 
-Resolve bundled resources relative to the filesystem location of this loaded `SKILL.md`, never from the current working directory or target repository. Read role prompts from `references/roles/<role>.md`, workflow references from `references/`, templates from `templates/`, and runtime commands from `scripts/lx.mjs`. These files are packaged with this skill so they remain available when the plugin is installed elsewhere. If a resource is missing there, report its exact relative path and continue in chat when possible.
+Resolve bundled resources relative to the filesystem location of this loaded `SKILL.md`, never from the current working directory or target repository. Read role prompts from `references/roles/<role>.md`, workflow references from `references/`, templates from `templates/`, and runtime commands from `scripts/lx.mjs`. Invoke the runtime from this skill's bundled `scripts/lx.mjs` path, with the target project root as the command's working directory. Never expect TAC runtime files inside the target project. These files are packaged with this skill so they remain available when the plugin is installed elsewhere. If a resource is missing there, report its exact relative path and continue in chat when possible.
 
 Use native Codex subagents when available. Read each role prompt from the plugin package and include it in that subagent's task. Spawn a separate subagent for each role. If subagents are unavailable, report the limitation; never simulate roles or votes.
 
@@ -29,26 +29,26 @@ Apply the same governance in memory: Congress passes at 3/5 in the full workflow
 
 ## Stage handoff gates
 
-For active `$tac` workflows, run `scripts/lx.mjs snapshot <ID> --next <STATE>` and show its full `.md` output before asking to advance. Keep standalone read-only consultations in chat. Do not transition or let the next stage read the snapshot until the President replies exactly `start`. Any other reply keeps the current state and gate pending.
+For active `$tac` workflows, run `snapshot <ID> --next <STATE>` with the bundled runtime resolved from this loaded `SKILL.md` and the target project root as the command's working directory. Show the full `.md` output before asking to advance. Keep standalone read-only consultations in chat. Do not transition or let the next stage read the snapshot until the President replies exactly `start`. Any other reply keeps the current state and gate pending.
 
 - Congress pass: after `start`, transition state, read the resulting Congress `.md` snapshot and approved proposal, and give both to every Shoura reviewer.
 - Shoura approval: after `start`, transition state, read the Shoura snapshot and approved plan, and give both to The Authority Manager before planning.
 - Shoura return for revision: show the report, ask before transition, then pass the objection records and revised plan to Congress only after `start`. An outright rejection stops unless the President overrides it.
 - Read-only workflows: keep analysis reports in chat, while retaining the kickoff `idea.md` and TAC state/history files. Ask before starting the next stage, then pass that exact content forward.
 
-An active `$tac` conversation has standing Presidential authorization to create TAC records from kickoff. After classifying the request and tier, immediately run `scripts/lx.mjs new "<title>" --tier <tier> --idea "<exact original request>"` before waiting for panel confirmation or dispatching agents. This creates `idea.md`, `state.json`, and `history.md`; once the President confirms the panel, open the first Congress round before dispatch. Continue recording stage reports and snapshots without asking again. This authorization covers TAC records only; implementation files still follow the user's task authorization. Standalone role consultations remain advisory, create reports only after explicit Presidential authorization, and never implement changes.
+An active `$tac` conversation has standing Presidential authorization to create TAC records from kickoff. After classifying the request and tier, immediately run the bundled runtime's `new "<title>" --tier <tier> --idea "<exact original request>"` command with the target project root as the command's working directory, before waiting for panel confirmation or dispatching agents. Resolve the runtime from this loaded `SKILL.md`, never from the target project. This creates `idea.md`, `state.json`, and `history.md`; once the President confirms the panel, run the bundled runtime's `round <ID> congress` command from the same project root before dispatch. Continue recording stage reports and snapshots without asking again. This authorization covers TAC records only; implementation files still follow the user's task authorization. Standalone role consultations remain advisory, create reports only after explicit Presidential authorization, and never implement changes.
 
 ## Workflow
 
 1. Read `references/tiers.md`, `references/agent-roster.md`, and `references/dispatch-protocol.md`. Inspect only relevant project manifests, layout, `AGENTS.md`, test configuration, and CI.
 2. Classify the requested work and use in-memory execution for read-only tasks without an extra approval checkpoint. Ask for approval only when a required action exceeds the user's authorization.
-3. Use `scripts/lx.mjs` from the target project root. Never run `init` as a prerequisite. Create the proposal at kickoff with the exact user request in `idea.md`; open the first Congress round before dispatch. At every stage end, call `snapshot <ID> --next <STATE>` before the handoff question; after `start`, transition and pass that exact snapshot to the next stage. Snapshots include the original request, date, UUIDv7 task ID, ended state, status, full plan, questions and answers, bundled prompts, reports, and vote totals plus individual votes. Status is `new` on first stage visit, `rereview` on return, and `close` after review five. Keep standalone read-only consultations in chat.
+3. Run the bundled runtime resolved from this loaded `SKILL.md`, with the target project root as the command's working directory. Never look for runtime files inside the target project or run `init` as a prerequisite. Create the proposal at kickoff with the exact user request in `idea.md`; open the first Congress round before dispatch. At every stage end, call `snapshot <ID> --next <STATE>` before the handoff question; after `start`, transition and pass that exact snapshot to the next stage. Snapshots include the original request, date, UUIDv7 task ID, ended state, status, full plan, questions and answers, bundled prompts, reports, and vote totals plus individual votes. Status is `new` on first stage visit, `rereview` on return, and `close` after review five. Keep standalone read-only consultations in chat.
 4. Run actual validation commands when authorized and relevant. State what ran and report real results.
 5. Present the result to the President. Mark delivery accepted only after explicit acceptance.
 
 ## Presidential veto
 
-Record every veto in the conversation. Run the bundled `scripts/lx.mjs override` command only when the President explicitly authorizes file creation as well as the override. Never use a project-local TAC runtime or guess missing values.
+Record every veto in the conversation. Run the bundled runtime from this skill's `scripts/lx.mjs` path, with the target project root as the command's working directory, only when the President explicitly authorizes file creation as well as the override. Never use a project-local TAC runtime or guess missing values.
 
 ## Rules
 
