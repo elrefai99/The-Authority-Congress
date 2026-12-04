@@ -616,6 +616,7 @@ commands.new = ({ pos, flags }) => {
   for (const a of congress) if (!CONGRESS.includes(a)) die(`unknown congress agent "${a}"`);
   for (const a of shoura) if (!SHOURA.includes(a)) die(`unknown shoura agent "${a}"`);
   const authority = { manager: 'authority-manager', developers: [...AUTHORITY_DEVELOPERS], qa: 'qa-engineer' };
+  const idea = typeof flags.idea === 'string' && flags.idea.trim() ? flags.idea.trim() : title;
 
   const year = new Date().getFullYear();
   fs.mkdirSync(PROPOSALS, { recursive: true });
@@ -624,9 +625,21 @@ commands.new = ({ pos, flags }) => {
     .filter((n) => n.startsWith(`LX-${year}-`))
     .map((n) => Number(n.slice(-3)))
     .filter(Number.isFinite);
-  const id = `LX-${year}-${pad((existing.length ? Math.max(...existing) : 0) + 1, 3)}`;
-  const dir = path.join(PROPOSALS, id);
-    for (const sub of ['congress/rounds', 'shoura/rounds', 'shoura/reviews', 'revisions', 'authority/manager', 'authority/developers', 'authority/qa', 'presidential', 'plan', 'consultations', 'report'])
+  let sequence = (existing.length ? Math.max(...existing) : 0) + 1;
+  let id;
+  let dir;
+  for (;;) {
+    id = `LX-${year}-${pad(sequence++, 3)}`;
+    dir = path.join(PROPOSALS, id);
+    try {
+      fs.mkdirSync(dir);
+      break;
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+    }
+  }
+  writeNew(path.join(dir, 'idea.md'), `# Original request\n\n${idea}\n`);
+  for (const sub of ['congress/rounds', 'shoura/rounds', 'shoura/reviews', 'revisions', 'authority/manager', 'authority/developers', 'authority/qa', 'presidential', 'plan', 'consultations', 'report'])
     fs.mkdirSync(path.join(dir, sub), { recursive: true });
   const now = isoNow();
   const st = {

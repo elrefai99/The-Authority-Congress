@@ -21,7 +21,7 @@ For every actual Cursor subagent call, preserve a distinct invocation and return
 
 ## Read-only and in-memory workflow
 
-Keep standalone audits, reviews, analysis, and advice in chat without project files. Persistent stage-based TAC records require explicit Presidential authorization for file creation. A stage handoff `start` alone does not authorize records. Without file authorization, keep state, reports, and snapshots in chat and do not call file-writing runtime commands. Do not create unrelated project files or pause because optional records are unavailable.
+Keep standalone audits, reviews, analysis, and advice in chat without project files. Active `$tac` workflows automatically create TAC records from kickoff under the user's standing instruction. A stage handoff `start` does not authorize unrelated project files. Do not create implementation files outside the user's requested scope or pause because a report record is unavailable.
 
 For in-memory dispatch, use `MODE: READ_ONLY`, omit `OUTPUT_FILE`, include the needed proposal or review context in each task, and ask every role to return its report in its response. Keep each role's report distinct. Count votes from returned decisions; do not call file-based tally commands.
 
@@ -31,20 +31,20 @@ Apply the same governance in memory: Congress passes at 3/5 in the full workflow
 
 ## Stage handoff gates
 
-For file-authorized stage-based TAC workflows, run `scripts/lx.mjs snapshot <ID> --next <STATE>` and show its full `.md` output before asking to advance. Without file authorization, keep the snapshot in chat and do not run the write command. Keep standalone read-only consultations in chat. Do not transition or let the next stage read the snapshot until the President replies exactly `start`. Any other reply keeps the current state and gate pending.
+For active `$tac` workflows, run `scripts/lx.mjs snapshot <ID> --next <STATE>` and show its full `.md` output before asking to advance. Keep standalone read-only consultations in chat. Do not transition or let the next stage read the snapshot until the President replies exactly `start`. Any other reply keeps the current state and gate pending.
 
 - Congress pass: after `start`, transition state, read the resulting Congress `.md` snapshot and approved proposal, and give both to every Shoura reviewer.
 - Shoura approval: after `start`, transition state, read the Shoura snapshot and approved plan, and give both to The Authority Manager before planning.
 - Shoura return for revision: show the report, ask before transition, then pass the objection records and revised plan to Congress only after `start`. An outright rejection stops unless the President overrides it.
-- Read-only workflows: show the completed report as Markdown in chat. Ask before starting the next stage, then pass that exact content forward. Create no project files.
+- Read-only workflows: keep analysis reports in chat, while retaining the kickoff `idea.md` and TAC state/history files. Ask before starting the next stage, then pass that exact content forward.
 
-Create only TAC state, stage snapshot, and report files after explicit Presidential authorization. Other project files still require explicit authorization. Standalone role consultations remain advisory and never implement changes.
+An active `$tac` conversation has standing Presidential authorization to create TAC records from kickoff. After classifying the request and tier, immediately run `scripts/lx.mjs new "<title>" --tier <tier> --idea "<exact original request>"` before waiting for panel confirmation or dispatching agents. This creates `idea.md`, `state.json`, and `history.md`; once the President confirms the panel, open the first Congress round before dispatch. Continue recording stage reports and snapshots without asking again. This authorization covers TAC records only; implementation files still follow the user's task authorization. Standalone role consultations remain advisory, create reports only after explicit Presidential authorization, and never implement changes.
 
 ## Workflow
 
 1. Read `references/tiers.md`, `references/agent-roster.md`, and `references/dispatch-protocol.md`. Inspect only relevant project manifests, layout, `AGENTS.md`, test configuration, and CI.
 2. Classify the requested work and use in-memory execution for read-only tasks without an extra approval checkpoint. Ask for approval only when a required action exceeds the user's authorization.
-3. For file-authorized stage-based TAC workflows, use `scripts/lx.mjs` from the target project root. Never run `init` as a prerequisite. Save the President's exact initial request as `idea.md` before dispatch. At every stage end, call `snapshot <ID> --next <STATE>` before the handoff question; after `start`, transition and pass that exact snapshot to the next stage. Without file authorization, keep the same state and records in chat. Snapshots include the original request, date, UUIDv7 task ID, ended state, status, full plan, questions and answers, bundled prompts, reports, and vote totals plus individual votes. Status is `new` on first stage visit, `rereview` on return, and `close` after review five. Keep standalone read-only consultations in chat.
+3. Use `scripts/lx.mjs` from the target project root. Never run `init` as a prerequisite. Create the proposal at kickoff with the exact user request in `idea.md`; open the first Congress round before dispatch. At every stage end, call `snapshot <ID> --next <STATE>` before the handoff question; after `start`, transition and pass that exact snapshot to the next stage. Snapshots include the original request, date, UUIDv7 task ID, ended state, status, full plan, questions and answers, bundled prompts, reports, and vote totals plus individual votes. Status is `new` on first stage visit, `rereview` on return, and `close` after review five. Keep standalone read-only consultations in chat.
 4. Run actual validation commands when authorized and relevant. State what ran and report real results.
 5. Present the result to the President. Mark delivery accepted only after explicit acceptance.
 

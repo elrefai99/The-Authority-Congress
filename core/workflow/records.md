@@ -4,7 +4,7 @@ Persistent record location: `.lx-congress/records/proposals/<ID>/` in the target
 
 ## Read-only in-memory operation
 
-For read-only audits, reviews, analysis, and advice, keep proposals, findings, votes, reviews, and delivery summaries in the conversation. Do not create or require `.lx-congress/records/` or any project files. Do not pause or request permission because records are unavailable. Preserve role separation, decision thresholds, revision loops, dissent, and state in the conversation. Persistent records are created only after explicit Presidential authorization.
+For active `$tac` conversations, create `idea.md`, `state.json`, and `history.md` at kickoff under the President's standing authorization, including read-only analysis. Keep analysis reports in chat unless file reports are requested. Standalone consultations outside `$tac` remain in chat unless the President requests files. Preserve role separation, decision thresholds, revision loops, dissent, and state.
 
 
 ```text
@@ -32,7 +32,7 @@ history.md                     chronological decisions and execution references,
 
 The structure above is relative to `.lx-congress/records/proposals/<ID>/`. `state.json` remains the canonical source for workflow state and task status. Required Markdown reports preserve agent findings and provide the readable audit trail; execution JSON is the evidence source for captured command results. Round event records and presidential decisions remain supporting records. Do not create a second copy of any report when it already exists at its canonical path.
 
-After explicit Presidential authorization for file creation, persistent stage-based TAC workflows may use `lx.mjs` to create the proposal state, dispatch records, stage reports, and immutable snapshots needed for audit. A `start` reply approves only a stage handoff; it does not authorize files. In `READ_ONLY` mode, or without file authorization, keep all records in chat and do not run file-writing commands. A later transition reuses an authorized snapshot. Status is `new` on first entry to a governance group, `rereview` when that group returns, and `close` from the fifth completed review onward. Snapshot command output includes the full Markdown body for the chat. Congress questions and answers, agent reports, and vote totals are included. Never share one agent's report with another before the President explicitly approves. See [stage-snapshot.md](../../examples/stage-snapshot.md) for an example.
+Active `$tac` workflows use `lx.mjs` to create proposal state, dispatch records, stage reports, and immutable snapshots from kickoff. A `start` reply approves only a stage handoff. A later transition reuses the existing snapshot. Status is `new` on first stage visit, `rereview` on return, and `close` from the fifth completed review onward. Snapshot command output includes the full Markdown body for the chat. Congress questions and answers, agent reports, and vote totals are included. Never share one agent's report with another before the President explicitly approves. Standalone consultations remain in chat unless file creation is requested. See [stage-snapshot.md](../../examples/stage-snapshot.md) for an example.
 
 Rules
 1. A new file for every proposal version, round, review, revision and execution milestone.
