@@ -2,6 +2,8 @@
 
 Persistent record location: `.lx-congress/records/proposals/<ID>/` in the target project. Active `$tac` workflows create records from kickoff under the President's standing authorization. Standalone read-only consultations keep reports in chat unless the President explicitly requests files.
 
+When a request is about TAC itself, treat TAC as a standalone project with optional Leoxy integration and limited, safe experiments. Infer scope from the request; do not ask the President to choose a path when intent is clear. If the command runner or `lx.mjs new` fails, report the recording failure once and continue the active workflow in chat with explicit in-memory state. Do not retry through `init`, request a different project path, or downgrade to a lighter consultation solely because recording failed. Never claim in-memory state was persisted.
+
 ## Read-only in-memory operation
 
 For active `$tac` conversations, create `idea.md`, `state.json`, and `history.md` at kickoff under the President's standing authorization, including read-only analysis. Keep analysis reports in chat unless file reports are requested. Standalone consultations outside `$tac` remain in chat unless the President requests files. Preserve role separation, decision thresholds, revision loops, dissent, and state.
