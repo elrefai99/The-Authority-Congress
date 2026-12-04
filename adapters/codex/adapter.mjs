@@ -16,12 +16,6 @@ export function build({ coreDir, adapterDir, outDir, version }) {
   const pluginRoot = path.join(outDir, 'lx-congress');
   const registry = JSON.parse(fs.readFileSync(path.join(coreDir, 'roles.json'), 'utf8'));
   const contract = fs.readFileSync(path.join(coreDir, 'shared', 'output-contract.md'), 'utf8').trim();
-  const skillRoles = {
-    tac: registry.roles.map((role) => role.id),
-    'tac-congress': registry.roles.filter((role) => role.authority === 'congress').map((role) => role.id),
-    'tac-shoura': registry.roles.filter((role) => role.authority === 'shoura').map((role) => role.id),
-    'tac-authority': ['authority-manager'],
-  };
   const manifest = {
     $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
     name: 'lx-congress',
@@ -84,19 +78,6 @@ export function build({ coreDir, adapterDir, outDir, version }) {
     const source = fs.readFileSync(path.join(coreDir, 'roles', `${role.id}.md`), 'utf8').trim();
     const prompt = `${source}\n\n${contract}\n`;
     fs.writeFileSync(path.join(pluginRoot, 'agents', `${role.id}.md`), prompt);
-  }
-  for (const [skill, roleIds] of Object.entries(skillRoles)) {
-    const skillRoot = path.join(pluginRoot, 'skills', skill);
-    copyDir(path.join(pluginRoot, 'references'), path.join(skillRoot, 'references'));
-    copyDir(path.join(pluginRoot, 'templates'), path.join(skillRoot, 'templates'));
-    copyDir(path.join(pluginRoot, 'scripts'), path.join(skillRoot, 'scripts'));
-    fs.mkdirSync(path.join(skillRoot, 'references', 'roles'), { recursive: true });
-    for (const roleId of roleIds) {
-      fs.copyFileSync(
-        path.join(pluginRoot, 'agents', `${roleId}.md`),
-        path.join(skillRoot, 'references', 'roles', `${roleId}.md`)
-      );
-    }
   }
   fs.writeFileSync(
     path.join(pluginRoot, 'README.md'),
