@@ -13,7 +13,7 @@ Treat `$tac` and every `$tac-*` command as the start of an active discussion, no
 
 ## Package resources
 
-Resolve every resource from the installed plugin package, never from the target repository. The plugin root is two parent directories above the directory containing this `SKILL.md`. Read role prompts from `agents/<role>.md`, references from `references/`, templates from `templates/`, and runtime commands from `scripts/lx.mjs`.
+Resolve bundled resources relative to the filesystem location of this loaded `SKILL.md`, never from the current working directory or target repository. Read role prompts from `references/roles/<role>.md`, workflow references from `references/`, templates from `templates/`, and runtime commands from `scripts/lx.mjs`. These files are packaged with this skill so they remain available when the plugin is installed elsewhere. If a resource is missing there, report its exact relative path and continue in chat when possible.
 
 Use Antigravity plugin agents as Antigravity subagents. Read each bundled role prompt and include it in that agent's task. Spawn a separate agent for each role. If subagents are unavailable, report the limitation; never simulate roles or votes.
 

@@ -33,7 +33,7 @@ Common fields: `MODE`, `PROPOSAL_ID`, `OUTPUT_FILE`, `INPUTS` (paths), `FOCUS` (
 ## Congress
 | Step | Agents (parallel) | MODE | INPUTS | OUTPUT_FILE |
 |---|---|---|---|---|
-| Questions | panel, exactly 2 per agent, every round | ASK | task and President context | `.../questions/<agent>.md` |
+| Questions | panel, exactly 3 per agent, every round | ASK | task and President context | `.../questions/<agent>.md` |
 | Round A | panel | ANALYZE | President's answers and `RP/proposal-v<N>.md` or `RP/idea.md` for v1 | `RP/congress/round-<RR>/analysis/<agent>.md` |
 | Round B | panel, only after President approval | CHALLENGE | other agents' Round A files, by path | `.../challenge/<agent>.md` |
 | Revision | panel | REVISE | `RP/shoura/review-<RR>.md` objections for the agent's domain, changed sections, current plan path | `.../revise/<agent>.md` |
