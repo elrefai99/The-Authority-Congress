@@ -17,8 +17,6 @@ Resolve bundled resources relative to the filesystem location of this loaded `SK
 
 Use Antigravity plugin agents as Antigravity subagents. Read each bundled role prompt and include it in that agent's task. Spawn a separate agent for each role. If subagents are unavailable, report the limitation; never simulate roles or votes.
 
-For every actual Antigravity subagent call, preserve a distinct invocation and returned output in the conversation. Record the actual host invocation ID or, if none is exposed, an actual event reference. If neither exists, mark the trace `INCOMPLETE`. Never infer identity from role names, task labels, or returned text. Mark invocation records `UNVERIFIED`; they do not authenticate voters or prove agent isolation. In a file-authorized persistent workflow, follow the paired pre-call and post-call `dispatch` report contract in `references/dispatch-protocol.md`. Capture the exact task, role prompt, complete inputs, host, status `SUCCESS`, `FAILED`, or `INCOMPLETE`, exact returned output, and exact error. Use a fresh attempt number for every retry. Missing output or any status other than `SUCCESS` cannot count as a response or vote. Do not write an agent's output on its behalf.
-
 ## Read-only and in-memory workflow
 
 Keep standalone audits, reviews, analysis, and advice in chat without project files. Active `$tac` workflows automatically create TAC records from kickoff under the user's standing instruction. A stage handoff `start` does not authorize unrelated project files. Do not create implementation files outside the user's requested scope or pause because a report record is unavailable.
