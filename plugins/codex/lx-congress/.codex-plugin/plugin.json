@@ -1,6 +1,6 @@
 {
   "name": "lx-congress",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Multi-agent engineering governance: Congress proposes, Shoura reviews, The Authority executes, and the President decides.",
   "skills": "./skills/"
 }
