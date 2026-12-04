@@ -126,7 +126,7 @@ assert.match(codexSkill, /challenge the evidence, failure paths, and strongest a
 assert.match(codexSkill, /Never share reports before asking the President/);
 assert.match(codexSkill, /Any stage may ask relevant questions/);
 assert.match(codexSkill, /Treat `\$tac` and every `\$tac-\*` command as the start of an active discussion/);
-assert.match(codexSkill, /only after explicit Presidential authorization for file creation/);
+assert.match(codexSkill, /standing Presidential authorization to create TAC records from kickoff/);
 for (const name of ['tac-congress', 'tac-shoura', 'tac-authority', 'tac-veto']) {
   const skill = fs.readFileSync(path.join(root, 'adapters', 'codex', 'skills', name, 'SKILL.md'), 'utf8');
   assert.match(skill, /active .*across chat turns|across chat turns/);

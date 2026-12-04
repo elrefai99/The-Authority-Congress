@@ -38,6 +38,15 @@ test('compliance engine fails closed for missing constitutional evidence', () =>
   }
 });
 
+test('new proposal immediately records the exact initial request in Markdown', () => {
+  const originalRequest = 'Create a safer account migration with a verified rollback path.';
+  const created = run('new', 'Safer account migration', '--tier', 'simple', '--idea', originalRequest);
+  assertRun(created, 0, 'proposal initialization failed');
+  const { id } = JSON.parse(created.stdout);
+  const idea = path.join(temp, '.lx-congress', 'records', 'proposals', id, 'idea.md');
+  assert.equal(fs.readFileSync(idea, 'utf8'), `# Original request\n\n${originalRequest}\n`);
+});
+
 test('Congress question and analysis commands record round-scoped evidence', () => {
   const id = createProposal();
   transition(id, 'CONGRESS_DELIBERATION');
