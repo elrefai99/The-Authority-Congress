@@ -16,6 +16,12 @@ export function build({ coreDir, adapterDir, outDir, version }) {
   const pluginRoot = path.join(outDir, 'lx-congress');
   const registry = JSON.parse(fs.readFileSync(path.join(coreDir, 'roles.json'), 'utf8'));
   const contract = fs.readFileSync(path.join(coreDir, 'shared', 'output-contract.md'), 'utf8').trim();
+  const skillRoles = {
+    tac: registry.roles.map((role) => role.id),
+    'tac-congress': registry.roles.filter((role) => role.authority === 'congress').map((role) => role.id),
+    'tac-shoura': registry.roles.filter((role) => role.authority === 'shoura').map((role) => role.id),
+    'tac-authority': ['authority-manager'],
+  };
   const manifest = {
     $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
     name: 'lx-congress',
@@ -55,6 +61,14 @@ export function build({ coreDir, adapterDir, outDir, version }) {
     path.join(coreDir, 'shared', 'agent-roster.md'),
     path.join(pluginRoot, 'references', 'agent-roster.md')
   );
+  fs.copyFileSync(
+    path.join(coreDir, 'shared', 'output-contract.md'),
+    path.join(pluginRoot, 'references', 'output-contract.md')
+  );
+  fs.copyFileSync(
+    path.join(coreDir, 'governance.json'),
+    path.join(pluginRoot, 'references', 'governance.json')
+  );
   for (const folder of ['workflow']) {
     for (const file of fs.readdirSync(path.join(coreDir, folder))) {
       fs.copyFileSync(path.join(coreDir, folder, file), path.join(pluginRoot, 'references', file));
@@ -68,10 +82,21 @@ export function build({ coreDir, adapterDir, outDir, version }) {
   }
   for (const role of registry.roles) {
     const source = fs.readFileSync(path.join(coreDir, 'roles', `${role.id}.md`), 'utf8').trim();
-    fs.writeFileSync(
-      path.join(pluginRoot, 'agents', `${role.id}.md`),
-      `${source}\n\n${contract}\n\n## File authorization and read-only mode\n\nCreate project files only after the President explicitly authorizes file creation. This rule applies in every mode and overrides OUTPUT_FILE. In READ_ONLY mode, or without authorization, return the role report in your response, do not create files or require OUTPUT_FILE, and continue when records are unavailable.\n`
-    );
+    const prompt = `${source}\n\n${contract}\n`;
+    fs.writeFileSync(path.join(pluginRoot, 'agents', `${role.id}.md`), prompt);
+  }
+  for (const [skill, roleIds] of Object.entries(skillRoles)) {
+    const skillRoot = path.join(pluginRoot, 'skills', skill);
+    copyDir(path.join(pluginRoot, 'references'), path.join(skillRoot, 'references'));
+    copyDir(path.join(pluginRoot, 'templates'), path.join(skillRoot, 'templates'));
+    copyDir(path.join(pluginRoot, 'scripts'), path.join(skillRoot, 'scripts'));
+    fs.mkdirSync(path.join(skillRoot, 'references', 'roles'), { recursive: true });
+    for (const roleId of roleIds) {
+      fs.copyFileSync(
+        path.join(pluginRoot, 'agents', `${roleId}.md`),
+        path.join(skillRoot, 'references', 'roles', `${roleId}.md`)
+      );
+    }
   }
   fs.writeFileSync(
     path.join(pluginRoot, 'README.md'),
