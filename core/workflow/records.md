@@ -1,6 +1,6 @@
 # Records and audit trail
 
-Persistent record location: `.lx-congress/records/proposals/<ID>/` in the target project. This location is optional and is used only after the President explicitly authorizes file creation.
+Persistent record location: `.lx-congress/records/proposals/<ID>/` in the target project. Active `$tac` workflows create records from kickoff under the President's standing authorization. Standalone read-only consultations keep reports in chat unless the President explicitly requests files.
 
 ## Read-only in-memory operation
 
