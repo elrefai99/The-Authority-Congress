@@ -23,8 +23,15 @@ try {
 
 const tool = input.tool_name || '';
 const ti = input.tool_input || {};
+const commandText = ti.command || ti.cmd || ti.CommandLine || '';
+if (commandText && /(?:Bash|Command|Shell|Terminal)/i.test(tool)) {
+  if (/\.runtime-key|state\.json|history\.md|[\\/]presidential[\\/]/i.test(commandText))
+    block('command targets protected governance state or runtime key');
+  if (/(?:>|>>|\btee\b|\bsed\s+-i|\brm\b|\bmv\b|\bcp\b).*\.lx-congress/i.test(commandText))
+    block('command attempts direct mutation of .lx-congress records');
+}
 const target = ti.file_path || ti.notebook_path || ti.path;
-if (!target) process.exit(0); // not a file write we understand (e.g. other tool); nothing to guard
+if (!target) process.exit(0);
 
 const root = fs.realpathSync(path.resolve(process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd()));
 const abs = path.resolve(root, target);
@@ -43,7 +50,7 @@ if (!within(fs.realpathSync(existing), root)) block('target resolves outside the
 
 const lx = path.join(root, '.lx-congress');
 const records = path.join(lx, 'records', 'proposals');
-const orchestratorOnly = (p) => /(^|[\\/])(state\.json|history\.md)$/.test(p) || /[\\/]presidential[\\/]/.test(p);
+const orchestratorOnly = (p) => /(^|[\\/])(state\.json|history\.md|\.runtime-key)$/.test(p) || /[\\/]presidential[\\/]/.test(p);
 
 if (within(abs, lx)) {
   if (!within(abs, records))
@@ -58,7 +65,13 @@ if (within(abs, lx)) {
   process.exit(0);
 }
 
-if (within(abs, path.join(root, '.claude', 'agents')) || within(abs, path.join(root, '.claude', 'lx-congress'))) {
+if (
+  within(abs, path.join(root, '.claude', 'agents')) ||
+  within(abs, path.join(root, '.claude', 'lx-congress')) ||
+  within(abs, path.join(root, '.codex', 'agents')) ||
+  within(abs, path.join(root, '.cursor', 'agents')) ||
+  within(abs, path.join(root, '.antigravity', 'agents'))
+) {
   block('LX Congress agent definitions and runtime are protected from agent edits');
 }
 

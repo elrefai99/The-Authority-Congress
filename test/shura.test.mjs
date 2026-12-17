@@ -1,4 +1,4 @@
-import { assert, evaluateCompliance, fs, path, test, root, runtime, temp, run, assertRun, write, proposalBody, seedCongressRound, planBody, createProposal, transition, startCongress, voteFile, writeVotes, passCongress, prepareShoura, authorizeAuthority, runQaTest, qaLine, qaReport } from './runtime-helpers.mjs';
+import { assert, evaluateCompliance, fs, path, test, root, runtime, temp, run, assertRun, write, proposalBody, seedCongressRound, planBody, createProposal, transition, startCongress, voteFile, writeVotes, passCongress, prepareShoura, authorizeAuthority, runQaTest, qaLine, qaReport, issueToken, sealState } from './runtime-helpers.mjs';
 
 test('consultations remain advisory and cannot alter voting panels', () => {
   const id = createProposal();
@@ -21,7 +21,7 @@ test('Presidential override requires interactive confirmation', () => {
   state.counters.congress = 1;
   state.rounds.push({ id: roundId, kind: 'congress', number: 1, proposalVersion: state.version, status: 'REJECTED' });
   state.voteRecords.push({ panel: 'congress', roundId, round: 1, proposalVersion: state.version, governanceVersion: state.governanceVersion, result: 'REJECT', approved: 0 });
-  fs.writeFileSync(statePath, JSON.stringify(state, null, 2) + '\n');
+  fs.writeFileSync(statePath, JSON.stringify(sealState(id, state), null, 2) + '\n');
   const result = run('override', id, '--stage', 'Congress', '--original', 'REJECT', '--instruction', 'Continue', '--reason', 'Test authorization', '--to', 'SHOURA_REVIEW');
   assertRun(result, 1, 'noninteractive Presidential override passed');
   assert.match(result.stderr, /requires an interactive console/);
@@ -108,11 +108,10 @@ test('workflow distinguishes Shoura revision from rejection and invalidates appr
   assert.equal(transition(id, 'SHOURA_REVIEW'), 'SHOURA_REVIEW');
   assertRun(run('round', id, 'shoura'), 0, 'Shoura round creation failed');
   const initialPlan = write('initial-plan-body.md', planBody());
-  assertRun(run('report', id, '--kind', 'plan', '--actor', 'architecture-reviewer', '--body-file', initialPlan), 0, 'initial Shoura plan creation failed');
+  assertRun(run('report', id, '--kind', 'plan', '--actor', 'architecture-reviewer', '--token', issueToken(id, 'architecture-reviewer'), '--body-file', initialPlan), 0, 'initial Shoura plan creation failed');
   assert.equal(transition(id, 'SHOURA_VOTING'), 'SHOURA_VOTING');
   const shoura = JSON.parse(run('status', id).stdout).state.panels.shoura;
-  const shouraDir = path.join('.lx-congress', 'records', 'proposals', id, 'shoura-votes');
-  shoura.forEach((agent) => write(path.join(shouraDir, `${agent}.md`), voteFile('REQUEST_REVISION')));
+  const shouraDir = writeVotes(id, 'shoura-votes', shoura, 'REQUEST_REVISION');
   let result = run('tally', id, '--panel', 'shoura', '--dir', shouraDir, '--objections', 'none');
   assert.equal(JSON.parse(result.stdout).result, 'RETURN_FOR_REVISION');
   assertRun(run('state', id, '--to', 'SHOURA_REJECTED'), 1, 'revision request was recorded as outright rejection');
@@ -137,7 +136,7 @@ test('workflow distinguishes Shoura revision from rejection and invalidates appr
   assertRun(run('round', id, 'shoura'), 0, 'Shoura could not review the revised proposal');
   assertRun(run('state', id, '--to', 'SHOURA_VOTING'), 1, 'Shoura reused a plan from the previous proposal version');
   const revisionPlan = write('revision-plan-body.md', planBody());
-  assertRun(run('report', id, '--kind', 'plan', '--actor', 'architecture-reviewer', '--body-file', revisionPlan), 0, 'revised Shoura plan creation failed');
+  assertRun(run('report', id, '--kind', 'plan', '--actor', 'architecture-reviewer', '--token', issueToken(id, 'architecture-reviewer'), '--body-file', revisionPlan), 0, 'revised Shoura plan creation failed');
   transition(id, 'SHOURA_VOTING');
   const shouraVotes = JSON.parse(run('status', id).stdout).state.panels.shoura;
   const revisionShouraDir = writeVotes(id, 'revision-shoura-votes', shouraVotes, 'APPROVE', null, 2);
@@ -156,10 +155,10 @@ test('Shoura rejection cannot reach the Executive Authority', () => {
   prepareShoura(id);
   const shoura = JSON.parse(run('status', id).stdout).state.panels.shoura;
   const shouraDir = path.join('.lx-congress', 'records', 'proposals', id, 'rejection-votes');
-  shoura.forEach((agent, index) => write(path.join(shouraDir, `${agent}.md`), voteFile(index < 3 ? 'APPROVE' : 'REJECT')));
+  shoura.forEach((agent, index) => write(path.join(shouraDir, `${agent}.md`), voteFile(index < 3 ? 'APPROVE' : 'REJECT', null, 1, agent, issueToken(id, agent))));
   const partialTally = run('tally', id, '--panel', 'shoura', '--dir', shouraDir, '--objections', 'none');
   assert.equal(JSON.parse(partialTally.stdout).result, 'NO_DECISION', 'three of four Shoura approvals passed');
-  shoura.forEach((agent) => write(path.join(shouraDir, `${agent}.md`), voteFile('REJECT')));
+  shoura.forEach((agent) => write(path.join(shouraDir, `${agent}.md`), voteFile('REJECT', null, 1, agent, issueToken(id, agent))));
   const tally = run('tally', id, '--panel', 'shoura', '--dir', shouraDir, '--objections', 'none');
   assert.equal(JSON.parse(tally.stdout).result, 'REJECT');
   transition(id, 'SHOURA_REJECTED');
@@ -182,7 +181,7 @@ test('Shoura critical blockers require structured records, not self-reported tag
   prepareShoura(secondId);
   const secondAgents = JSON.parse(run('status', secondId).stdout).state.panels.shoura;
   const selfReportedDir = writeVotes(secondId, 'self-reported-votes', secondAgents, 'APPROVE');
-  write(path.join(selfReportedDir, 'security-reviewer.md'), voteFile('APPROVE') + 'BLOCKER[security]: unverified claim\n');
+  write(path.join(selfReportedDir, 'security-reviewer.md'), voteFile('APPROVE', null, 1, 'security-reviewer', issueToken(secondId, 'security-reviewer')) + 'BLOCKER[security]: unverified claim\n');
   const unverified = run('tally', secondId, '--panel', 'shoura', '--dir', selfReportedDir, '--objections', 'none');
   assert.equal(JSON.parse(unverified.stdout).result, 'PASS');
 });

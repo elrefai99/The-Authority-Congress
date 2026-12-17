@@ -123,8 +123,9 @@ const prepareShoura = (id) => {
   transition(id, 'SHOURA_REVIEW');
   assertRun(run('round', id, 'shoura'), 0, 'Shoura round creation failed');
   const body = write('plan-body.md', planBody());
-  const token = issueToken(id, 'architecture-reviewer');
-  assertRun(run('report', id, '--kind', 'plan', '--actor', 'architecture-reviewer', '--token', token, '--body-file', body), 0, 'Shoura plan creation failed');
+  const shouraAgent = JSON.parse(run('status', id).stdout).state.panels.shoura[0];
+  const token = issueToken(id, shouraAgent);
+  assertRun(run('report', id, '--kind', 'plan', '--actor', shouraAgent, '--token', token, '--body-file', body), 0, 'Shoura plan creation failed');
   transition(id, 'SHOURA_VOTING');
 };
 const authorizeAuthority = (id, directory = 'shoura-votes') => {

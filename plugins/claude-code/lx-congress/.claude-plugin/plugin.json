@@ -5,5 +5,7 @@
   "version": "1.1.1",
   "author": {
     "name": "Mohammed Elrefai"
-  }
+  },
+  "repository": "https://github.com/elrefai99/The-Authority-Congress",
+  "license": "Apache-2.0"
 }

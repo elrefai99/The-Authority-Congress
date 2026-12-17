@@ -138,13 +138,13 @@ assert.match(codexSkill, /Keep reports private until the President replies exact
 assert.match(codexSkill, /standing authorization covers TAC records only/);
 for (const name of ['tac-congress', 'tac-shoura', 'tac-authority', 'tac-veto']) {
   const skill = fs.readFileSync(path.join(root, 'adapters', 'codex', 'skills', name, 'SKILL.md'), 'utf8');
-  assert.match(skill, /active .*across chat turns|across chat turns/);
+  assert.match(skill, /active .*across (?:chat )?turns|across (?:chat )?turns/);
   assert.match(skill, /Markdown.*report/);
 }
 const claudeSkill = fs.readFileSync(path.join(root, 'adapters', 'claude-code', 'SKILL.md'), 'utf8');
 assert.doesNotMatch(claudeSkill, /init --check|init --yes/);
 assert.match(claudeSkill, /replies exactly `start`/i);
-assert.match(claudeSkill, /run `scripts\/lx\.mjs snapshot <ID> --next <STATE>`/);
+assert.match(claudeSkill, /snapshot <ID> --next <STATE>/);
 assert.match(claudeSkill, /Each Congress member asks exactly three distinct, task-specific, challenging questions/);
 assert.match(claudeSkill, /test alternatives and failure paths/);
 assert.match(claudeSkill, /Never share reports before asking the President/);

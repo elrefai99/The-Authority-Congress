@@ -518,7 +518,7 @@ function validCouncilAuthorization(st, council) {
   if (council === 'shoura' && (approval.planPath !== st.planPath || st.planProposalVersion !== st.version || approval.planProposalVersion !== st.version || approval.planDigest !== st.planDigest || !st.planDigest)) return false;
   if (approval.status === 'APPROVED') {
     const vote = (st.voteRecords || []).find((item) => item.panel === council && item.roundId === approval.roundId && item.proposalVersion === st.version && item.governanceVersion === GOVERNANCE_VERSION);
-    return vote?.result === 'PASS' && (council !== 'shoura' || vote.approved === 4);
+    return vote?.result === 'PASS' && (council !== 'shoura' || vote.approved === TIERS[st.tier].shouraThreshold);
   }
   if (approval.status !== 'PRESIDENT_OVERRIDE') return false;
   const override = (st.overrideRecords || []).find((item) => item.id === approval.overrideId && item.council.toLowerCase() === council && item.proposalVersion === st.version && item.roundId === approval.roundId && item.status === 'PRESIDENT_OVERRIDE');
@@ -1093,8 +1093,11 @@ commands.analysis = ({ pos, flags }) => {
     die('analysis must include substantive ASSUMPTIONS, EVIDENCE, and RISKS');
   for (const prior of st.analyses.filter((item) => item.roundId === round.id && item.agentId !== agentId)) {
     const priorFile = path.resolve(ROOT, prior.file);
-    if (fs.existsSync(priorFile) && textSimilarity(body, fs.readFileSync(priorFile, 'utf8')) >= 0.75)
-      die(`independent analysis for ${agentId} is too similar to ${prior.agentId}`);
+    if (fs.existsSync(priorFile)) {
+      const priorBody = fs.readFileSync(priorFile, 'utf8').replace(/^# Independent analysis:[\s\S]*?\n\n(?=[A-Z_]+:)/, '');
+      if (textSimilarity(body, priorBody) >= 0.75)
+        die(`independent analysis for ${agentId} is too similar to ${prior.agentId}`);
+    }
   }
   const file = path.join(propDir(id), 'congress', `round-${pad(round.number)}`, 'analysis', `${agentId}.md`);
   const content = `# Independent analysis: ${agentId}\n\n- Round: ${round.id}\n- Proposal version: ${st.version}\n\n${body.trim()}\n`;
@@ -2212,13 +2215,14 @@ commands.check = ({ pos, flags }) => {
           continue;
         }
         const combinedOutput = `${execution.stdout || ''}\n${execution.stderr || ''}`;
-        const nodePass = Number(combinedOutput.match(/^#\s*pass\s+(\d+)/im)?.[1] || 0);
-        const nodeFail = Number(combinedOutput.match(/^#\s*fail\s+(\d+)/im)?.[1] || 0);
+        const nodePass = Number(combinedOutput.match(/^(?:#|\u2139)\s*pass\s+(\d+)/im)?.[1] || 0);
+        const nodeFail = Number(combinedOutput.match(/^(?:#|\u2139)\s*fail\s+(\d+)/im)?.[1] || 0);
+        const nodeSkipped = Number(combinedOutput.match(/^(?:#|\u2139)\s*skipped\s+(\d+)/im)?.[1] || 0);
         const bunPass = Number(combinedOutput.match(/(\d+)\s+pass\b/i)?.[1] || 0);
         const bunFail = Number(combinedOutput.match(/(\d+)\s+fail\b/i)?.[1] || 0);
         const tapPass = (combinedOutput.match(/^ok\s+\d+/gm) || []).length;
         const tapFail = (combinedOutput.match(/^not ok\s+\d+/gm) || []).length;
-        if ((nodePass + bunPass + tapPass) < 1 || (nodeFail + bunFail + tapFail) > 0) {
+        if ((nodePass + bunPass + tapPass) < 1 || (nodeFail + bunFail + tapFail + nodeSkipped) > 0) {
           allZero = false;
           r.problems.push(`execution output lacks verified passing test results: ${executionId}`);
           continue;

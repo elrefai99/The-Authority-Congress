@@ -1,42 +1,40 @@
 {
   "schemaVersion": 1,
-  "version": 1,
+  "version": 2,
   "tiers": {
     "simple": {
       "congress": [
         "product-analyst",
-        "software-architect",
         "senior-engineer",
-        "security-reliability",
-        "devils-advocate"
+        "security-reliability"
       ],
-      "congressThreshold": 3,
+      "congressThreshold": 2,
       "shoura": [
-        "architecture-reviewer",
         "code-quality-reviewer",
-        "security-reviewer",
-        "feasibility-reviewer"
+        "security-reviewer"
       ],
-      "shouraThreshold": 4,
-      "developers": 4
+      "shouraThreshold": 2,
+      "developers": 1,
+      "requireCrossReview": false,
+      "requireFullRegressionSuite": false
     },
     "medium": {
       "congress": [
         "product-analyst",
         "software-architect",
         "senior-engineer",
-        "security-reliability",
-        "devils-advocate"
+        "security-reliability"
       ],
       "congressThreshold": 3,
       "shoura": [
         "architecture-reviewer",
         "code-quality-reviewer",
-        "security-reviewer",
-        "feasibility-reviewer"
+        "security-reviewer"
       ],
-      "shouraThreshold": 4,
-      "developers": 4
+      "shouraThreshold": 3,
+      "developers": 2,
+      "requireCrossReview": true,
+      "requireFullRegressionSuite": false
     },
     "complex": {
       "congress": [
@@ -54,7 +52,9 @@
         "feasibility-reviewer"
       ],
       "shouraThreshold": 4,
-      "developers": 4
+      "developers": 4,
+      "requireCrossReview": true,
+      "requireFullRegressionSuite": true
     }
   }
 }

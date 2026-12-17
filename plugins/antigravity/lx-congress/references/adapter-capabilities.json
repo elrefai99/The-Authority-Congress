@@ -17,8 +17,8 @@
       "perAgentToolAllowlist": "SUPPORTED",
       "preToolWriteGuard": "SUPPORTED",
       "declaredExecutionSandbox": "UNVERIFIED",
-      "agentIdentity": "UNSUPPORTED",
-      "governanceAuthorization": "UNVERIFIED",
+      "agentIdentity": "SUPPORTED",
+      "governanceAuthorization": "SUPPORTED",
       "filesystemIsolation": "UNVERIFIED",
       "executionIsolation": "UNVERIFIED",
       "verificationStatus": "UNVERIFIED"
@@ -33,8 +33,8 @@
       "perAgentToolAllowlist": "UNSUPPORTED",
       "preToolWriteGuard": "UNSUPPORTED",
       "declaredExecutionSandbox": "UNVERIFIED",
-      "agentIdentity": "UNSUPPORTED",
-      "governanceAuthorization": "UNVERIFIED",
+      "agentIdentity": "SUPPORTED",
+      "governanceAuthorization": "SUPPORTED",
       "filesystemIsolation": "UNVERIFIED",
       "executionIsolation": "UNVERIFIED",
       "verificationStatus": "UNVERIFIED"
@@ -49,8 +49,8 @@
       "perAgentToolAllowlist": "UNSUPPORTED",
       "preToolWriteGuard": "UNSUPPORTED",
       "declaredExecutionSandbox": "SUPPORTED",
-      "agentIdentity": "UNSUPPORTED",
-      "governanceAuthorization": "UNVERIFIED",
+      "agentIdentity": "SUPPORTED",
+      "governanceAuthorization": "SUPPORTED",
       "filesystemIsolation": "UNVERIFIED",
       "executionIsolation": "UNVERIFIED",
       "verificationStatus": "UNVERIFIED"
@@ -65,8 +65,8 @@
       "perAgentToolAllowlist": "UNSUPPORTED",
       "preToolWriteGuard": "UNSUPPORTED",
       "declaredExecutionSandbox": "UNSUPPORTED",
-      "agentIdentity": "UNSUPPORTED",
-      "governanceAuthorization": "UNVERIFIED",
+      "agentIdentity": "SUPPORTED",
+      "governanceAuthorization": "SUPPORTED",
       "filesystemIsolation": "UNVERIFIED",
       "executionIsolation": "UNVERIFIED",
       "verificationStatus": "UNVERIFIED"

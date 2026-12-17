@@ -1,21 +1,26 @@
-import { assert, fs, path, spawnSync, test, root, runtime, temp, run, assertRun, write, proposalBody, seedCongressRound, planBody, createProposal, transition, startCongress, voteFile, writeVotes, passCongress, prepareShoura, authorizeAuthority, runQaTest, qaLine, qaReport } from './runtime-helpers.mjs';
+import { assert, fs, path, spawnSync, test, root, runtime, temp, run, assertRun, write, proposalBody, seedCongressRound, planBody, createProposal, transition, startCongress, voteFile, writeVotes, passCongress, prepareShoura, authorizeAuthority, runQaTest, qaLine, qaReport, issueToken } from './runtime-helpers.mjs';
 
 const testArgs = (file) => process.versions.bun ? ['test', file] : ['--test', file];
 
 test('runtime execution records real QA output and rejects failed checks', () => {
-  const id = createProposal('simple');
+  const id = createProposal('complex');
   authorizeAuthority(id);
+  const managerToken = issueToken(id, 'authority-manager');
+  const devTokens = Object.fromEntries(['developer-1', 'developer-2', 'developer-3', 'developer-4'].map((d) => [d, issueToken(id, d)]));
+  const qaToken = issueToken(id, 'qa-engineer');
+  const devOkScript = write('dev-ok.mjs', 'process.stdout.write("task ready");\n');
   const developers = ['developer-1', 'developer-2', 'developer-3', 'developer-4'];
   const taskIds = ['T-SETUP', 'T-2', 'T-3', 'T-4'];
   for (let index = 0; index < developers.length; index++)
-    assertRun(run('task', id, 'add', '--actor', 'authority-manager', '--task-id', taskIds[index], '--owner', developers[index], '--text', 'Prepare approved implementation files and verify assigned acceptance criteria.', '--files', `src/setup-${index}.mjs`), 0);
+    assertRun(run('task', id, 'add', '--actor', 'authority-manager', '--token', managerToken, '--task-id', taskIds[index], '--owner', developers[index], '--text', 'Prepare approved implementation files and verify assigned acceptance criteria.', '--files', `src/setup-${index}.mjs`), 0);
   const developerRecords = [];
   for (let index = 0; index < developers.length; index++) {
-    assertRun(run('task', id, 'start', taskIds[index], '--actor', developers[index]), 0);
-    const taskResult = run('run', id, '--actor', developers[index], '--command', process.execPath, '--args', JSON.stringify(['-e', 'process.stdout.write("task ready")']), '--task', taskIds[index]);
+    const dToken = devTokens[developers[index]];
+    assertRun(run('task', id, 'start', taskIds[index], '--actor', developers[index], '--token', dToken), 0);
+    const taskResult = run('run', id, '--actor', developers[index], '--token', dToken, '--command', process.execPath, '--args', JSON.stringify([devOkScript]), '--task', taskIds[index]);
     assertRun(taskResult, 0, `Developer task ${taskIds[index]} failed`);
     developerRecords.push(JSON.parse(taskResult.stdout));
-    assertRun(run('task', id, 'complete', taskIds[index], '--actor', developers[index], '--execution', JSON.parse(taskResult.stdout).id), 0);
+    assertRun(run('task', id, 'complete', taskIds[index], '--actor', developers[index], '--token', dToken, '--execution', JSON.parse(taskResult.stdout).id), 0);
   }
   const taskExecution = developerRecords[0];
   const taskRecord = JSON.parse(fs.readFileSync(path.join(temp, taskExecution.file), 'utf8'));
@@ -35,17 +40,17 @@ test('runtime execution records real QA output and rejects failed checks', () =>
   const npmTestFile = write('npm.test.mjs', "import test from 'node:test'; import assert from 'node:assert/strict'; test('package script', () => assert.equal(2 + 2, 4));\n");
   write('package.json', JSON.stringify({ scripts: { test: process.versions.bun ? 'bun test npm.test.mjs' : 'node --test npm.test.mjs' } }));
   const npmResult = process.versions.bun
-    ? run('run', id, '--actor', 'qa-engineer', '--task', 'T-SETUP', '--command', process.execPath, '--args', JSON.stringify(['run', 'test']))
-    : run('run', id, '--actor', 'qa-engineer', '--task', 'T-SETUP', '--command', 'npm', '--args', JSON.stringify(['test']));
+    ? run('run', id, '--actor', 'qa-engineer', '--token', qaToken, '--task', 'T-SETUP', '--command', process.execPath, '--args', JSON.stringify(['run', 'test']))
+    : run('run', id, '--actor', 'qa-engineer', '--token', qaToken, '--task', 'T-SETUP', '--command', 'npm', '--args', JSON.stringify(['test']));
   assertRun(npmResult, 0, 'actual npm test command failed');
   const npmRecord = JSON.parse(npmResult.stdout);
   const failingFile = write('qa-fail.test.mjs', "import test from 'node:test'; test('failure', () => { throw new Error('expected failure'); });\n");
-  const failing = run('run', id, '--actor', 'qa-engineer', '--task', 'T-SETUP', '--command', process.execPath, '--args', JSON.stringify(testArgs(failingFile)));
+  const failing = run('run', id, '--actor', 'qa-engineer', '--token', qaToken, '--task', 'T-SETUP', '--command', process.execPath, '--args', JSON.stringify(testArgs(failingFile)));
   assertRun(failing, 1, 'failing test command returned success');
   const failingRecord = JSON.parse(failing.stdout);
   write(
     'qa-fail.md',
-    qaReport('| Unit tests | PASS | EXECUTION:' + passingRecord.id + ' |\n| npm tests | PASS | EXECUTION:' + npmRecord.id + ' |', [qaLine(id, passingRecord), qaLine(id, npmRecord), qaLine(id, failingRecord)])
+    qaReport('| Unit tests | PASS | Verified unit tests pass (EXECUTION:' + passingRecord.id + ') |\n| npm tests | PASS | Verified npm test script passes (EXECUTION:' + npmRecord.id + ') |', [qaLine(id, passingRecord), qaLine(id, npmRecord), qaLine(id, failingRecord)])
   );
   const result = run('check', 'qa-fail.md', '--qa', '--id', id);
   assertRun(result, 1, 'QA with a failed command unexpectedly passed');
@@ -65,10 +70,10 @@ test('runtime execution records real QA output and rejects failed checks', () =>
     assertRun(result, 0, `QA execution failed for ${taskId}`);
     qaRecords.push(JSON.parse(result.stdout));
   }
-  write('qa-recovered.md', qaReport('| Unit tests | PASS | EXECUTION:' + recoveredRecord.id + ' |', qaRecords.map((record) => qaLine(id, record))));
+  write('qa-recovered.md', qaReport('| Unit tests | PASS | Verified recovered unit tests pass (EXECUTION:' + recoveredRecord.id + ') |', qaRecords.map((record) => qaLine(id, record))));
   assertRun(run('check', 'qa-recovered.md', '--qa', '--id', id), 0, 'recovered QA evidence failed');
   for (let index = 0; index < taskIds.length; index++)
-    assertRun(run('task', id, 'verify', taskIds[index], '--actor', 'qa-engineer', '--execution', qaRecords[index].id), 0, `QA did not independently verify ${taskIds[index]}`);
+    assertRun(run('task', id, 'verify', taskIds[index], '--actor', 'qa-engineer', '--token', qaToken, '--execution', qaRecords[index].id), 0, `QA did not independently verify ${taskIds[index]}`);
   transition(id, 'AUTHORITY_REVIEW');
   assert.equal(JSON.parse(run('status', id).stdout).state.state, 'AUTHORITY_REVIEW');
 });
@@ -137,7 +142,7 @@ test('write guard blocks traversal and symlink escapes', () => {
   const agents = JSON.parse(run('status', id).stdout).state.panels.congress;
   const voteDir = path.join('.lx-congress', 'records', 'proposals', id, 'escape-votes');
   for (const agent of agents) {
-    const vote = voteFile('APPROVE')
+    const vote = voteFile('APPROVE', null, 1, agent, issueToken(id, agent))
       .replace('report/proposal-v1.md#Acceptance criteria', 'escape/evidence.md#Evidence')
       .replace('The proposal preserves account data and verifies rollback behavior.', 'secret evidence');
     write(path.join(voteDir, `${agent}.md`), vote);
@@ -149,7 +154,7 @@ test('write guard blocks traversal and symlink escapes', () => {
 });
 
 test('The Authority enforces its six roles, task ownership, and independent QA approval', () => {
-  const id = createProposal('simple');
+  const id = createProposal('complex');
   const changedProposal = write('manager-proposal.md', proposalBody('The proposal rejects manager-controlled scope changes.'));
   assertRun(run('report', id, '--kind', 'proposal', '--actor', 'authority-manager', '--body-file', changedProposal, '--created-by', 'PRESIDENT', '--reason', 'Manager scope edit'), 1, 'Manager changed approved scope');
   authorizeAuthority(id);
@@ -158,46 +163,56 @@ test('The Authority enforces its six roles, task ownership, and independent QA a
   assert.deepEqual(authority.developers, ['developer-1', 'developer-2', 'developer-3', 'developer-4']);
   assert.equal(authority.qa, 'qa-engineer');
   assert.equal(Object.values(authority).flat().length, 6);
-  assertRun(run('task', id, 'add', '--actor', 'developer-1', '--task-id', 'T-INVALID', '--owner', 'developer-1', '--text', 'Implement assigned work and verify acceptance evidence.', '--files', 'src/invalid.mjs'), 1, 'Developer changed task ownership');
-  assertRun(run('task', id, 'add', '--actor', 'authority-manager', '--task-id', 'T-1', '--owner', 'developer-1', '--text', 'Implement assigned work and verify acceptance evidence.', '--files', 'src/owned.mjs'), 0);
+  const managerToken = issueToken(id, 'authority-manager');
+  const dev1Token = issueToken(id, 'developer-1');
+  const dev2Token = issueToken(id, 'developer-2');
+  const qaToken = issueToken(id, 'qa-engineer');
+  const devOk = write('dev-role-ok.mjs', 'process.exit(0);\n');
+  assertRun(run('task', id, 'add', '--actor', 'developer-1', '--token', dev1Token, '--task-id', 'T-INVALID', '--owner', 'developer-1', '--text', 'Implement assigned work and verify acceptance evidence.', '--files', 'src/invalid.mjs'), 1, 'Developer changed task ownership');
+  assertRun(run('task', id, 'add', '--actor', 'authority-manager', '--token', managerToken, '--task-id', 'T-1', '--owner', 'developer-1', '--text', 'Implement assigned work and verify acceptance evidence.', '--files', 'src/owned.mjs'), 0);
   const taskRecordRoot = path.join(temp, '.lx-congress', 'records', 'proposals', id);
   assert.ok(fs.existsSync(path.join(taskRecordRoot, 'authority', 'manager', 'task-01.md')));
   assert.ok(fs.existsSync(path.join(taskRecordRoot, 'authority', 'developers', 'developer-1', 'task-01.md')));
-  assertRun(run('task', id, 'start', 'T-1', '--actor', 'authority-manager'), 1, 'Manager started implementation task');
-  assertRun(run('task', id, 'start', 'T-1', '--actor', 'developer-2'), 1, 'another Developer took task ownership');
-  assertRun(run('task', id, 'start', 'T-1', '--actor', 'developer-1'), 0);
-  assertRun(run('run', id, '--actor', 'developer-2', '--command', process.execPath, '--args', JSON.stringify(['-e', 'process.exit(0)']), '--task', 'T-1'), 1, 'unassigned Developer executed task');
-  const implementation = run('run', id, '--actor', 'developer-1', '--command', process.execPath, '--args', JSON.stringify(['-e', 'process.exit(0)']), '--task', 'T-1');
+  assertRun(run('task', id, 'start', 'T-1', '--actor', 'authority-manager', '--token', managerToken), 1, 'Manager started implementation task');
+  assertRun(run('task', id, 'start', 'T-1', '--actor', 'developer-2', '--token', dev2Token), 1, 'another Developer took task ownership');
+  assertRun(run('task', id, 'start', 'T-1', '--actor', 'developer-1', '--token', dev1Token), 0);
+  assertRun(run('run', id, '--actor', 'developer-2', '--token', dev2Token, '--command', process.execPath, '--args', JSON.stringify([devOk]), '--task', 'T-1'), 1, 'unassigned Developer executed task');
+  const implementation = run('run', id, '--actor', 'developer-1', '--token', dev1Token, '--command', process.execPath, '--args', JSON.stringify([devOk]), '--task', 'T-1');
   assertRun(implementation, 0);
   const executionId = JSON.parse(implementation.stdout).id;
-  assertRun(run('task', id, 'complete', 'T-1', '--actor', 'authority-manager', '--execution', executionId), 1, 'Manager approved Developer work');
-  assertRun(run('task', id, 'complete', 'T-1', '--actor', 'developer-1', '--execution', executionId), 0);
+  assertRun(run('task', id, 'complete', 'T-1', '--actor', 'authority-manager', '--token', managerToken, '--execution', executionId), 1, 'Manager approved Developer work');
+  assertRun(run('task', id, 'complete', 'T-1', '--actor', 'developer-1', '--token', dev1Token, '--execution', executionId), 0);
   assert.equal(JSON.parse(run('status', id).stdout).state.tasks[0].status, 'READY_FOR_QA');
-  assertRun(run('task', id, 'verify', 'T-1', '--actor', 'developer-1', '--execution', executionId), 1, 'Developer approved own work');
-  assertRun(run('run', id, '--actor', 'qa-engineer', '--command', process.execPath, '--args', JSON.stringify(['-e', 'process.exit(0)']), '--task', 'T-1'), 1, 'QA ran a non-test command');
+  assertRun(run('task', id, 'verify', 'T-1', '--actor', 'developer-1', '--token', dev1Token, '--execution', executionId), 1, 'Developer approved own work');
+  assertRun(run('run', id, '--actor', 'qa-engineer', '--token', qaToken, '--command', process.execPath, '--args', JSON.stringify([devOk]), '--task', 'T-1'), 1, 'QA ran a non-test command');
 });
 
 test('final completion requires interactive Presidential acceptance', () => {
-  const id = createProposal('simple');
+  const id = createProposal('complex');
   authorizeAuthority(id);
+  const managerToken = issueToken(id, 'authority-manager');
+  const devTokens = Object.fromEntries(['developer-1', 'developer-2', 'developer-3', 'developer-4'].map((d) => [d, issueToken(id, d)]));
+  const qaToken = issueToken(id, 'qa-engineer');
+  const devOk = write('dev-final-ok.mjs', 'process.stdout.write("implemented");\n');
   const taskIds = ['T-1', 'T-2', 'T-3', 'T-4'];
   const developers = ['developer-1', 'developer-2', 'developer-3', 'developer-4'];
-  const task = run('task', id, 'add', '--actor', 'authority-manager', '--task-id', 'T-1', '--owner', 'developer-1', '--text', 'Implement the approved behavior and verify its acceptance criteria.', '--files', 'src/feature.mjs');
+  const task = run('task', id, 'add', '--actor', 'authority-manager', '--token', managerToken, '--task-id', 'T-1', '--owner', 'developer-1', '--text', 'Implement the approved behavior and verify its acceptance criteria.', '--files', 'src/feature.mjs');
   assertRun(task, 0, 'Authority task creation failed');
   for (let index = 1; index < developers.length; index++)
-    assertRun(run('task', id, 'add', '--actor', 'authority-manager', '--task-id', taskIds[index], '--owner', developers[index], '--text', 'Implement assigned behavior and verify its acceptance criteria.', '--files', `src/feature-${index}.mjs`), 0);
-  assertRun(run('task', id, 'add', '--actor', 'authority-manager', '--task-id', 'T-OVERLAP', '--owner', 'developer-2', '--text', 'Change files in this parent directory and validate the result.', '--files', 'src'), 1, 'duplicate developer task ownership passed');
-  assertRun(run('task', id, 'start', 'T-1', '--actor', 'developer-1'), 0, 'Authority task did not start');
+    assertRun(run('task', id, 'add', '--actor', 'authority-manager', '--token', managerToken, '--task-id', taskIds[index], '--owner', developers[index], '--text', 'Implement assigned behavior and verify its acceptance criteria.', '--files', `src/feature-${index}.mjs`), 0);
+  assertRun(run('task', id, 'add', '--actor', 'authority-manager', '--token', managerToken, '--task-id', 'T-OVERLAP', '--owner', 'developer-2', '--text', 'Change files in this parent directory and validate the result.', '--files', 'src'), 1, 'duplicate developer task ownership passed');
+  assertRun(run('task', id, 'start', 'T-1', '--actor', 'developer-1', '--token', devTokens['developer-1']), 0, 'Authority task did not start');
   const taskTest = write('task.test.mjs', "import test from 'node:test'; import assert from 'node:assert/strict'; test('task output', () => assert.equal('approved', 'approved'));\n");
-  const implementation = run('run', id, '--actor', 'developer-1', '--command', process.execPath, '--args', JSON.stringify(testArgs(taskTest)), '--task', 'T-1');
+  const implementation = run('run', id, '--actor', 'developer-1', '--token', devTokens['developer-1'], '--command', process.execPath, '--args', JSON.stringify(testArgs(taskTest)), '--task', 'T-1');
   assertRun(implementation, 0, 'approved task execution failed');
   const implementationRecord = JSON.parse(implementation.stdout);
-  assertRun(run('task', id, 'complete', 'T-1', '--actor', 'developer-1', '--execution', implementationRecord.id), 0, 'task implementation lacked evidence');
+  assertRun(run('task', id, 'complete', 'T-1', '--actor', 'developer-1', '--token', devTokens['developer-1'], '--execution', implementationRecord.id), 0, 'task implementation lacked evidence');
   for (let index = 1; index < developers.length; index++) {
-    assertRun(run('task', id, 'start', taskIds[index], '--actor', developers[index]), 0);
-    const result = run('run', id, '--actor', developers[index], '--command', process.execPath, '--args', JSON.stringify(['-e', 'process.stdout.write("implemented")']), '--task', taskIds[index]);
+    const dToken = devTokens[developers[index]];
+    assertRun(run('task', id, 'start', taskIds[index], '--actor', developers[index], '--token', dToken), 0);
+    const result = run('run', id, '--actor', developers[index], '--token', dToken, '--command', process.execPath, '--args', JSON.stringify([devOk]), '--task', taskIds[index]);
     assertRun(result, 0);
-    assertRun(run('task', id, 'complete', taskIds[index], '--actor', developers[index], '--execution', JSON.parse(result.stdout).id), 0);
+    assertRun(run('task', id, 'complete', taskIds[index], '--actor', developers[index], '--token', dToken, '--execution', JSON.parse(result.stdout).id), 0);
   }
   assert.equal(JSON.parse(run('status', id).stdout).state.tasks[0].status, 'READY_FOR_QA');
   transition(id, 'QA_VALIDATION');
@@ -208,17 +223,17 @@ test('final completion requires interactive Presidential acceptance', () => {
     qaRecords.push(JSON.parse(result.stdout));
   }
   const qaRecord = qaRecords[0];
-  write('qa-pass.md', qaReport('| Unit tests | PASS | EXECUTION:' + qaRecord.id + ' |', qaRecords.map((record) => qaLine(id, record))));
+  write('qa-pass.md', qaReport('| Unit tests | PASS | Verified unit tests pass (EXECUTION:' + qaRecord.id + ') |', qaRecords.map((record) => qaLine(id, record))));
   const qa = run('check', 'qa-pass.md', '--qa', '--id', id);
   assertRun(qa, 0, 'valid QA evidence failed');
   for (let index = 0; index < taskIds.length; index++)
-    assertRun(run('task', id, 'verify', taskIds[index], '--actor', 'qa-engineer', '--execution', qaRecords[index].id), 0);
+    assertRun(run('task', id, 'verify', taskIds[index], '--actor', 'qa-engineer', '--token', qaToken, '--execution', qaRecords[index].id), 0);
   assert.equal(transition(id, 'AUTHORITY_REVIEW'), 'AUTHORITY_REVIEW');
   assert.equal(transition(id, 'IMPLEMENTATION_REVIEW'), 'IMPLEMENTATION_REVIEW');
   const reviewRoot = path.join('.lx-congress', 'records', 'proposals', id, 'shoura-review');
   const criteria = proposalBody().match(/^## Acceptance criteria\n([\s\S]*?)\n## Expected results/m)[1].split('\n').filter((line) => line.startsWith('- ')).map((line) => line.slice(2));
   for (const member of JSON.parse(run('status', id).stdout).state.panels.shoura)
-    write(path.join(reviewRoot, `${member}.md`), `DECISION: VERIFIED\nIMPLEMENTED: All acceptance criteria pass recorded QA.\nNOT_IMPLEMENTED: None.\nPARTIALLY_IMPLEMENTED: None.\nDEVIATIONS: None.\nFAILED_TESTS: None.\nEVIDENCE: Delivery report and passing QA record.\nREMAINING_RISKS: Runtime cannot authenticate local report authors.\nREQUIRED_CORRECTIONS: None.\nFINAL_RECOMMENDATION: Accept implementation.\n${criteria.map((criterion) => `| ${criterion} | IMPLEMENTED | Evidence: delivery report and passing QA |`).join('\n')}\n`);
+    write(path.join(reviewRoot, `${member}.md`), `DECISION: VERIFIED\nAGENT_TOKEN: ${issueToken(id, member)}\nIMPLEMENTED: ${member} verified all acceptance criteria pass recorded QA.\nNOT_IMPLEMENTED: None identified by ${member}.\nPARTIALLY_IMPLEMENTED: None.\nDEVIATIONS: None observed by ${member}.\nFAILED_TESTS: None.\nEVIDENCE: Delivery report and passing QA record reviewed by ${member}.\nREMAINING_RISKS: ${member} notes host OS isolation cannot be proven by local records.\nREQUIRED_CORRECTIONS: None.\nFINAL_RECOMMENDATION: ${member} recommends accepting implementation.\n${criteria.map((criterion) => `| ${criterion} | IMPLEMENTED | Evidence from ${member}: delivery report and passing QA |`).join('\n')}\n`);
   assertRun(run('review', id, '--dir', reviewRoot), 0, 'independent Shoura implementation review failed');
   assert.ok(fs.existsSync(path.join(temp, '.lx-congress', 'records', 'proposals', id, 'report', 'final-review-v1.md')));
   assert.equal(transition(id, 'PRESIDENT_ACCEPTANCE'), 'PRESIDENT_ACCEPTANCE');
@@ -234,38 +249,43 @@ test('final completion requires interactive Presidential acceptance', () => {
 test('failed Authority tasks record retry state and stop after two retries', () => {
   const id = createProposal('simple');
   authorizeAuthority(id);
-  assertRun(run('task', id, 'add', '--actor', 'authority-manager', '--task-id', 'T-RETRY', '--owner', 'developer-1', '--text', 'Implement the approved work and preserve the assigned file boundary.', '--files', 'src/retry.mjs'), 0);
-  assertRun(run('task', id, 'start', 'T-RETRY', '--actor', 'developer-1'), 0);
-  const failed = run('run', id, '--actor', 'developer-1', '--command', process.execPath, '--args', JSON.stringify(['-e', 'process.exit(1)']), '--task', 'T-RETRY');
+  const managerToken = issueToken(id, 'authority-manager');
+  const dev1Token = issueToken(id, 'developer-1');
+  const failScript = write('dev-fail.mjs', 'process.exit(1);\n');
+  assertRun(run('task', id, 'add', '--actor', 'authority-manager', '--token', managerToken, '--task-id', 'T-RETRY', '--owner', 'developer-1', '--text', 'Implement the approved work and preserve the assigned file boundary.', '--files', 'src/retry.mjs'), 0);
+  assertRun(run('task', id, 'start', 'T-RETRY', '--actor', 'developer-1', '--token', dev1Token), 0);
+  const failed = run('run', id, '--actor', 'developer-1', '--token', dev1Token, '--command', process.execPath, '--args', JSON.stringify([failScript]), '--task', 'T-RETRY');
   assertRun(failed, 1, 'failed task command returned success');
   assert.equal(JSON.parse(run('status', id).stdout).state.tasks[0].status, 'FAILED');
-  assertRun(run('task', id, 'retry', 'T-RETRY', '--actor', 'developer-1'), 0);
-  assertRun(run('task', id, 'start', 'T-RETRY', '--actor', 'developer-1'), 0);
+  assertRun(run('task', id, 'retry', 'T-RETRY', '--actor', 'developer-1', '--token', dev1Token), 0);
+  assertRun(run('task', id, 'start', 'T-RETRY', '--actor', 'developer-1', '--token', dev1Token), 0);
   const passFile = write('retry-pass.test.mjs', "import test from 'node:test'; import assert from 'node:assert/strict'; test('pass', () => assert.ok(true));\n");
-  const passed = run('run', id, '--actor', 'developer-1', '--command', process.execPath, '--args', JSON.stringify(testArgs(passFile)), '--task', 'T-RETRY');
+  const passed = run('run', id, '--actor', 'developer-1', '--token', dev1Token, '--command', process.execPath, '--args', JSON.stringify(testArgs(passFile)), '--task', 'T-RETRY');
   assertRun(passed, 0, 'retry test command failed');
   const passedRecord = JSON.parse(passed.stdout);
-  assertRun(run('task', id, 'complete', 'T-RETRY', '--actor', 'developer-1', '--execution', passedRecord.id), 0);
-  assertRun(run('task', id, 'retry', 'T-RETRY', '--actor', 'developer-1'), 1, 'verified-for-QA task accepted retry');
+  assertRun(run('task', id, 'complete', 'T-RETRY', '--actor', 'developer-1', '--token', dev1Token, '--execution', passedRecord.id), 0);
+  assertRun(run('task', id, 'retry', 'T-RETRY', '--actor', 'developer-1', '--token', dev1Token), 1, 'verified-for-QA task accepted retry');
 });
 
 test('Proposal and Plan content hashes block stale execution authorization', () => {
   const proposalId = createProposal('simple');
   authorizeAuthority(proposalId);
+  const devToken1 = issueToken(proposalId, 'developer-1');
   const state = JSON.parse(run('status', proposalId).stdout).state;
   const plan = path.join(temp, state.planPath);
   const planBody = fs.readFileSync(plan, 'utf8');
   fs.writeFileSync(plan, `${planBody}\nPost-approval change.\n`);
-  const planRun = run('run', proposalId, '--actor', 'developer-1', '--command', process.execPath, '--args', JSON.stringify(['-e', 'process.exit(0)']), '--task', 'missing');
+  const planRun = run('run', proposalId, '--actor', 'developer-1', '--token', devToken1, '--command', process.execPath, '--args', JSON.stringify(['--test']), '--task', 'missing');
   assertRun(planRun, 1, 'modified Plan retained execution authorization');
   assert.match(planRun.stderr, /CG-EXEC-002|CG-EXEC-006/);
 
   const proposalId2 = createProposal('simple');
   authorizeAuthority(proposalId2);
+  const devToken2 = issueToken(proposalId2, 'developer-1');
   const state2 = JSON.parse(run('status', proposalId2).stdout).state;
   const proposalFile = path.join(temp, '.lx-congress', 'records', 'proposals', proposalId2, 'report', `proposal-v${state2.version}.md`);
   fs.appendFileSync(proposalFile, '\nPost-approval scope change.\n');
-  const proposalRun = run('run', proposalId2, '--actor', 'developer-1', '--command', process.execPath, '--args', JSON.stringify(['-e', 'process.exit(0)']), '--task', 'missing');
+  const proposalRun = run('run', proposalId2, '--actor', 'developer-1', '--token', devToken2, '--command', process.execPath, '--args', JSON.stringify(['--test']), '--task', 'missing');
   assertRun(proposalRun, 1, 'modified Proposal retained execution authorization');
   assert.match(proposalRun.stderr, /CG-EXEC-001|CG-EXEC-003|CG-EXEC-007/);
 });
