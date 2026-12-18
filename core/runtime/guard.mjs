@@ -32,6 +32,19 @@ const within = (child, parent) => {
   const r = path.relative(parent, child);
   return r === '' || (!r.startsWith('..') && !path.isAbsolute(r));
 };
+const containsSymlink = (targetPath) => {
+  const relative = path.relative(root, targetPath);
+  let current = root;
+  for (const part of relative.split(path.sep).filter(Boolean)) {
+    current = path.join(current, part);
+    try {
+      if (fs.lstatSync(current).isSymbolicLink()) return true;
+    } catch {
+      break;
+    }
+  }
+  return false;
+};
 
 let existing = abs;
 while (!fs.existsSync(existing)) {
@@ -67,6 +80,7 @@ if (within(abs, path.join(root, '.claude', 'agents')) || within(abs, path.join(r
 }
 
 if (developerProfile) {
+  if (containsSymlink(path.resolve(root, target))) block('developers may not write through symbolic links');
   const proposals = path.join(lx, 'records', 'proposals');
   let assignments = [];
   if (fs.existsSync(proposals)) {
@@ -83,6 +97,7 @@ if (developerProfile) {
   if (assignments.length !== 1) block(`${profile} needs exactly one active task assignment`);
   const owned = assignments[0].files.map((file) => {
     let resolved = path.resolve(root, file);
+    if (containsSymlink(resolved)) block('assigned paths may not contain symbolic links');
     let parent = resolved;
     while (!fs.existsSync(parent)) {
       const next = path.dirname(parent);

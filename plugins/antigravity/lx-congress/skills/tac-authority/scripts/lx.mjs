@@ -679,9 +679,9 @@ commands.session = ({ pos, flags }) => {
   const round = latestRound(st, panel);
   const expectedState = panel === 'congress' ? ['CONGRESS_DELIBERATION', 'CONGRESS_VOTING'] : ['SHOURA_REVIEW', 'SHOURA_VOTING'];
   if (!round || round.proposalVersion !== st.version || !expectedState.includes(st.state)) die(`${panel} must have an open current round before issuing an agent session`);
-  const key = ensureRuntimeKey(id);
   const agents = agentId ? [agentId] : st.panels[panel];
   confirmConsolePhrase(`AUTHORIZE ${agents.length} ${panel.toUpperCase()} AGENT SESSIONS ${id} ${round.id}`, 'Agent session issuance');
+  const key = ensureRuntimeKey(id);
   const issued = [];
   for (const currentAgent of agents) {
     const previous = [...st.agentSessions].reverse().find((item) => item.agentId === currentAgent && item.roundId === round.id && item.proposalVersion === st.version);
@@ -1739,7 +1739,14 @@ commands.tally = ({ pos, flags }) => {
   if (!expect.length) die(`panel "${panel}" is empty for tier ${st.tier}`);
   const threshold = TIERS[st.tier][`${panel}Threshold`];
   const dirAbs = path.resolve(ROOT, String(flags.dir));
-  if (!withinPath(dirAbs, propDir(id))) die('--dir must be inside this proposal record');
+  const proposalRoot = fs.realpathSync(propDir(id));
+  let voteDir;
+  try {
+    voteDir = fs.realpathSync(dirAbs);
+  } catch {
+    die('--dir must be an existing directory inside this proposal record');
+  }
+  if (!withinPath(voteDir, proposalRoot) || !fs.statSync(voteDir).isDirectory()) die('--dir must be inside this proposal record');
   const votes = {};
   const evidenceChecks = {};
   const authenticatedSessions = {};
@@ -1754,12 +1761,23 @@ commands.tally = ({ pos, flags }) => {
     ? currentObjections.filter((item) => item.status === 'OPEN' && (item.type === 'security' || (item.type === 'data-loss' && item.severity === 'critical')))
     : [];
   for (const agent of expect) {
-    const f = path.join(dirAbs, `${agent}.md`);
+    const f = path.join(voteDir, `${agent}.md`);
     if (!fs.existsSync(f) || fs.statSync(f).size === 0) {
       missing.push(agent);
       continue;
     }
-    const text = fs.readFileSync(f, 'utf8');
+    let voteFile;
+    try {
+      voteFile = fs.realpathSync(f);
+    } catch {
+      invalid.push({ agent, found: 'UNREADABLE', problems: ['vote file is inaccessible'] });
+      continue;
+    }
+    if (!withinPath(voteFile, voteDir) || !fs.statSync(voteFile).isFile()) {
+      invalid.push({ agent, found: 'UNREADABLE', problems: ['vote file resolves outside its authorized voting directory'] });
+      continue;
+    }
+    const text = fs.readFileSync(voteFile, 'utf8');
     const d = parseDecision(text);
     if (!d || !VOTES[panel].includes(d)) {
       invalid.push({ agent, found: d });
@@ -1777,7 +1795,7 @@ commands.tally = ({ pos, flags }) => {
     const sessionNonce = agentToken.split('.')[2];
     const session = (st.agentSessions || []).find((item) => item.nonce === sessionNonce && item.agentId === agent && item.roundId === (panel === 'congress' ? latestRound(st, 'congress') : latestRound(st, 'shoura'))?.id && item.proposalVersion === st.version);
     if (!verifyAgentToken(id, st, agentToken, agent, session?.roundId)) voteProblems.push('missing, forged, or stale signed role session');
-    else if (!session?.questionsSubmitted || (panel === 'congress' && !session?.analysisUsed)) voteProblems.push('role session has not completed its required independent inputs');
+    else if (panel === 'congress' && (!session?.questionsSubmitted || !session?.analysisUsed)) voteProblems.push('role session has not completed its required independent inputs');
     else if (session.used) voteProblems.push('signed role session has already voted');
     for (const section of REASONING_SECTIONS) {
       const value = text.match(new RegExp(`^${section}\\s*(.+)$`, 'im'))?.[1] || '';
@@ -1873,7 +1891,7 @@ commands.tally = ({ pos, flags }) => {
     if (panel === 'congress') st.proposalStatus = 'APPROVED';
     if (panel === 'shoura') st.planStatus = 'APPROVED';
   }
-  const reports = !missing.length && !invalid.length ? writeVoteReports(id, st, panel, resultRecord, dirAbs) : [];
+  const reports = !missing.length && !invalid.length ? writeVoteReports(id, st, panel, resultRecord, voteDir) : [];
   writeState(id, st);
   const finalizedRound = (st.rounds || []).find((item) => item.id === resultRecord.roundId);
   appendRoundEvent(id, finalizedRound, 'VOTE_RESULT', JSON.stringify({ result, counts, votes, approved: resultRecord.approved, objections, evidenceChecks }, null, 2));
@@ -1881,25 +1899,31 @@ commands.tally = ({ pos, flags }) => {
   out({ ...resultRecord, reports });
 };
 
+function isProjectMjs(file) {
+  try {
+    const resolved = fs.realpathSync(file);
+    return withinPath(resolved, fs.realpathSync(ROOT)) && path.extname(resolved) === '.mjs' && fs.statSync(resolved).isFile();
+  } catch {
+    return false;
+  }
+}
 function allowedTestFiles(args, marker) {
   if (args[0] !== marker || args.length < 2) return false;
   return args.slice(1).every((value) => {
     if (value.startsWith('-')) return false;
     const file = path.resolve(ROOT, value);
-    return withinPath(file, ROOT) && path.extname(file) === '.mjs' && fs.existsSync(file) && fs.statSync(file).isFile();
+    return withinPath(file, ROOT) && isProjectMjs(file);
   });
 }
 function allowedExecution(command, args) {
   if (command === process.execPath) {
-    if (process.versions.bun && (allowedTestFiles(args, 'test') || (args.length === 2 && args[0] === 'run' && args[1] === 'test'))) return true;
+    if (process.versions.bun && allowedTestFiles(args, 'test')) return true;
     if (!process.versions.bun && allowedTestFiles(args, '--test')) return true;
     if (!process.versions.bun && args.length === 2 && args[0] === '--check') {
       const file = path.resolve(ROOT, args[1]);
-      return withinPath(file, ROOT) && path.extname(file) === '.mjs' && fs.existsSync(file) && fs.statSync(file).isFile();
+      return withinPath(file, ROOT) && isProjectMjs(file);
     }
   }
-  if (/^npm(?:\.cmd)?$/i.test(command))
-    return (args.length === 1 && args[0] === 'test') || (args.length === 2 && args[0] === 'run' && /^test(?::[a-z0-9-]+)?$/.test(args[1]));
   return false;
 }
 function executionEnvironment() {
@@ -1951,12 +1975,6 @@ commands.run = ({ pos, flags }) => {
   const executionEnv = executionEnvironment();
   let program = command;
   let commandArgs = args;
-  if (process.platform === 'win32' && /^npm(?:\.cmd)?$/i.test(command)) {
-    const npmCli = path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js');
-    if (!fs.existsSync(npmCli)) die('could not locate the bundled npm CLI for safe Windows execution');
-    program = process.execPath;
-    commandArgs = [npmCli, ...args];
-  }
   if (process.platform === 'win32' && /\.(?:cmd|bat)$/i.test(command) && !/^npm\.cmd$/i.test(command))
     die('Windows .cmd and .bat files are not launched through a shell; use a direct executable');
   const result = spawnSync(program, commandArgs, {
@@ -2139,14 +2157,22 @@ commands.check = ({ pos, flags }) => {
         r.acceptanceCriteria.push({ criterion: required, status: match[2].toUpperCase(), evidence, verified: match[2].toUpperCase() === 'PASS' && refs.length > 0 && refs.every((id) => verifiedRuns.has(id)) });
       }
       r.executionIds = [...verifiedRuns];
-      const validationRows = [...text.matchAll(/^VALIDATION:\s*(acceptance|integration|regression|security)\s*\|\s*EXECUTION:([0-9a-f-]{36})\s*$/gim)];
-      const validationIds = validationRows.map((match) => match[2]);
-      r.validationTypes = validationRows.map((match) => match[1].toLowerCase());
-      if (validationRows.length !== [...text.matchAll(/^VALIDATION:/gim)].length)
+      const validationLines = text.split(/\r?\n/).filter((line) => /^VALIDATION:/i.test(line.trim()));
+      const validationRows = validationLines.map((line) => {
+        const fields = line.trim().slice('VALIDATION:'.length).split('|').map((field) => field.trim());
+        const execution = fields[1]?.match(/^EXECUTION:([0-9a-f-]{36})$/i);
+        return fields.length === 2 && ['acceptance', 'integration', 'regression', 'security'].includes(fields[0].toLowerCase()) && execution
+          ? { type: fields[0].toLowerCase(), executionId: execution[1] }
+          : null;
+      });
+      const validValidationRows = validationRows.filter(Boolean);
+      const validationIds = validValidationRows.map((item) => item.executionId);
+      r.validationTypes = validValidationRows.map((item) => item.type);
+      if (validValidationRows.length !== validationLines.length)
         r.problems.push('malformed or unsupported validation evidence line');
       if (new Set(validationIds).size !== validationIds.length)
         r.problems.push('each validation type requires a distinct execution record');
-      if (validationRows.some((match) => !verifiedRuns.has(match[2])))
+      if (validValidationRows.some((item) => !verifiedRuns.has(item.executionId)))
         r.problems.push('validation type references an unverified execution record');
       const tierPolicy = proposalState ? TIERS[proposalState.tier] : null;
       for (const required of tierPolicy?.validation || ['acceptance', 'integration', 'regression', 'security'])

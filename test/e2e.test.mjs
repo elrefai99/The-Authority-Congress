@@ -36,6 +36,15 @@ test('runtime execution records real QA output and rejects failed checks', () =>
   const pathResolvedCommand = run('run', id, '--actor', 'qa-engineer', '--task', 'T-SETUP', '--command', 'npm', '--args', JSON.stringify(['test']));
   assertRun(pathResolvedCommand, 1, 'PATH-resolved npm execution bypassed the executable allowlist');
   assert.match(pathResolvedCommand.stderr, /allowlist/);
+  const symlinkTarget = path.resolve(temp, '..', `${path.basename(temp)}-${id}-linked-tests`);
+  const symlinkPath = path.join(temp, `${id}-test-link`);
+  fs.mkdirSync(symlinkTarget, { recursive: true });
+  fs.writeFileSync(path.join(symlinkTarget, 'escape.test.mjs'), "import test from 'node:test'; test('outside test', () => {});\n");
+  fs.symlinkSync(symlinkTarget, symlinkPath, 'junction');
+  const linkedTest = path.relative(temp, path.join(symlinkPath, 'escape.test.mjs'));
+  const symlinkCommand = run('run', id, '--actor', 'qa-engineer', '--task', 'T-SETUP', '--command', process.execPath, '--args', JSON.stringify(testArgs(linkedTest)));
+  assertRun(symlinkCommand, 1, 'test symlink escaped the repository execution boundary');
+  assert.match(symlinkCommand.stderr, /allowlist/);
   const failingFile = write('qa-fail.test.mjs', "import test from 'node:test'; test('failure', () => { throw new Error('expected failure'); });\n");
   const failing = run('run', id, '--actor', 'qa-engineer', '--task', 'T-SETUP', '--command', process.execPath, '--args', JSON.stringify(testArgs(failingFile)));
   assertRun(failing, 1, 'failing test command returned success');
@@ -153,13 +162,25 @@ test('The Authority enforces its six roles, task ownership, and independent QA a
   assert.equal(authority.qa, 'qa-engineer');
   assert.equal(Object.values(authority).flat().length, 6);
   assertRun(run('task', id, 'add', '--actor', 'developer-1', '--task-id', 'T-INVALID', '--owner', 'developer-1', '--text', 'Implement assigned work and verify acceptance evidence.', '--files', 'src/invalid.mjs'), 1, 'Developer changed task ownership');
-  assertRun(run('task', id, 'add', '--actor', 'authority-manager', '--task-id', 'T-1', '--owner', 'developer-1', '--text', 'Implement assigned work and verify acceptance evidence.', '--files', 'src/owned.mjs'), 0);
+  assertRun(run('task', id, 'add', '--actor', 'authority-manager', '--task-id', 'T-1', '--owner', 'developer-1', '--text', 'Implement assigned work and verify acceptance evidence.', '--files', 'src/owned-dir'), 0);
   const taskRecordRoot = path.join(temp, '.lx-congress', 'records', 'proposals', id);
   assert.ok(fs.existsSync(path.join(taskRecordRoot, 'authority', 'manager', 'task-01.md')));
   assert.ok(fs.existsSync(path.join(taskRecordRoot, 'authority', 'developers', 'developer-1', 'task-01.md')));
   assertRun(run('task', id, 'start', 'T-1', '--actor', 'authority-manager'), 1, 'Manager started implementation task');
   assertRun(run('task', id, 'start', 'T-1', '--actor', 'developer-2'), 1, 'another Developer took task ownership');
+  const ownedLink = path.join(temp, 'src', 'owned-dir');
+  const unownedDir = path.join(temp, 'src', 'unowned-dir');
+  fs.mkdirSync(unownedDir, { recursive: true });
+  fs.symlinkSync(unownedDir, ownedLink, 'junction');
   assertRun(run('task', id, 'start', 'T-1', '--actor', 'developer-1'), 0);
+  const guard = path.join(root, 'core', 'runtime', 'guard.mjs');
+  const symlinkWrite = spawnSync(process.execPath, [guard, 'developer-1'], {
+    cwd: temp,
+    encoding: 'utf8',
+    input: JSON.stringify({ cwd: temp, tool_name: 'Write', tool_input: { file_path: 'src/owned-dir/escape.mjs' } }),
+    env: { ...process.env, CLAUDE_PROJECT_DIR: temp },
+  });
+  assert.equal(symlinkWrite.status, 2, 'developer ownership guard followed a symlink beyond its assigned directory');
   assertRun(run('run', id, '--actor', 'developer-2', '--command', process.execPath, '--args', JSON.stringify(['-e', 'process.exit(0)']), '--task', 'T-1'), 1, 'unassigned Developer executed task');
   const implementationTest = write('implementation.test.mjs', "import test from 'node:test'; import assert from 'node:assert/strict'; test('implementation check', () => assert.equal(2 + 2, 4));\n");
   const implementation = run('run', id, '--actor', 'developer-1', '--command', process.execPath, '--args', JSON.stringify(testArgs(implementationTest)), '--task', 'T-1');
