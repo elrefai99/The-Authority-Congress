@@ -280,7 +280,7 @@ function checkEvidence(claim, reference, quote, proposalId, decision = null) {
     return { status: 'QUOTE_NOT_FOUND', file: source.file, relevance: 'UNVERIFIED' };
   if (normalized(claim) !== normalizedExcerpt)
     return { status: 'SEMANTIC_REVIEW_REQUIRED', file: source.file, relevance: 'DIRECT_QUOTE_ONLY', semanticCorrectness: 'UNVERIFIED' };
-  const negativeClaim = /\b(?:not|never|no|without|cannot|can't|doesn't|isn't|aren't|failed|fails|fail|false|rejects?|unverified|unsafe)\b|لا|ليست?|لم|لن|غير|بدون|يفشل|فشل|ترفض|يرفض/iu.test(claim);
+  const negativeClaim = /\b(?:not|never|no|without|cannot|can't|doesn't|isn't|aren't|failed|fails|fail|false|rejects?|unverified|unsafe)\b/iu.test(claim) || normalized(claim).split(' ').some((word) => ['لا', 'ليس', 'ليست', 'لم', 'لن', 'غير', 'بدون', 'يفشل', 'فشل', 'ترفض', 'يرفض'].includes(word));
   if (decision === 'APPROVE' && negativeClaim)
     return { status: 'CONTRADICTED', file: source.file, relevance: 'DECISION_POLARITY', semanticCorrectness: 'CONTRADICTED' };
   return { status: 'RELEVANT_QUOTE', file: source.file, relevance: 'DIRECT_QUOTE', semanticCorrectness: 'DIRECT_QUOTE' };
@@ -2136,7 +2136,7 @@ commands.check = ({ pos, flags }) => {
         r.acceptanceCriteria.push({ criterion: required, status: match[2].toUpperCase(), evidence, verified: match[2].toUpperCase() === 'PASS' && refs.length > 0 && refs.every((id) => verifiedRuns.has(id)) });
       }
       r.executionIds = [...verifiedRuns];
-      const validationRows = [...text.matchAll(/^VALIDATION:\s*(acceptance|integration|regression|security)\s*\|\s*EXECUTION:([0-9a-f-]{36})\s*$/gim)];
+      const validationRows = [...text.matchAll(/^VALIDATION:\s*(acceptance|integration|regression|security|cross-platform)\s*\|\s*EXECUTION:([0-9a-f-]{36})\s*$/gim)];
       const validationIds = validationRows.map((match) => match[2]);
       r.validationTypes = validationRows.map((match) => match[1].toLowerCase());
       if (validationRows.length !== [...text.matchAll(/^VALIDATION:/gim)].length)

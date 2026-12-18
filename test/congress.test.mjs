@@ -204,7 +204,7 @@ test('tally rejects forged role tokens even when a vote file uses a trusted agen
   const id = createProposal('simple');
   startCongress(id);
   const agents = JSON.parse(run('status', id).stdout).state.panels.congress;
-  const voteDir = 'forged-votes';
+  const voteDir = path.join('.lx-congress', 'records', 'proposals', id, 'forged-votes');
   writeVotes(id, voteDir, agents, 'APPROVE');
   const forged = path.join(voteDir, `${agents[0]}.md`);
   write(forged, fs.readFileSync(path.join(temp, '.lx-congress', 'records', 'proposals', id, forged), 'utf8').replace(/^AGENT_TOKEN:.*$/m, 'AGENT_TOKEN: product-analyst.fake-round.invalid.invalid'));
@@ -278,7 +278,7 @@ test('vote tally binds trusted members, thresholds, evidence, objections, versio
   assert.equal(JSON.parse(result.stdout).result, 'PASS', result.stdout);
   const tally = JSON.parse(result.stdout);
   assert.equal(tally.evidenceChecks[agents[0]].status, 'RELEVANT_QUOTE');
-  assert.equal(tally.evidenceChecks[agents[0]].semanticCorrectness, 'UNVERIFIED');
+  assert.equal(tally.evidenceChecks[agents[0]].semanticCorrectness, 'DIRECT_QUOTE');
   assert.match(tally.evidenceChecks[agents[0]].retrievedExcerpt, /preserves account data/);
   assert.equal(tally.reports.length, 5);
   assert.ok(tally.reports.every((file) => fs.existsSync(path.join(temp, file))));
