@@ -1,6 +1,6 @@
 {
   "name": "lx-congress",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "private": false,
   "type": "module",
   "description": "Multi-agent software engineering governance for Claude Code, Codex, Antigravity, and Cursor",
@@ -19,5 +19,5 @@
     "test:bun": "bun test test/congress.test.mjs test/shura.test.mjs test/e2e.test.mjs && bun run test/smoke.mjs",
     "test:node": "node --test test/congress.test.mjs test/shura.test.mjs test/e2e.test.mjs && node test/smoke.mjs"
   },
-  "license": "SEE LICENSE IN LICENSE"
+  "license": "Apache-2.0"
 }
