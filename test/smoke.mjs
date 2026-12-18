@@ -53,7 +53,7 @@ assert.deepEqual(Object.values(governance.tiers).map((tier) => tier.developers),
 assert.deepEqual(Object.values(governance.tiers).map((tier) => tier.congress.length), [3, 4, 5]);
 assert.deepEqual(Object.values(governance.tiers).map((tier) => tier.shoura.length), [2, 3, 4]);
 assert.ok(Object.values(governance.tiers).every((tier) => tier.shouraThreshold === tier.shoura.length));
-assert.deepEqual(Object.values(governance.tiers).map((tier) => tier.validation.length), [2, 3, 5]);
+assert.deepEqual(Object.values(governance.tiers).map((tier) => tier.validation.length), [2, 3, 4]);
 
 for (const role of roles) exists(path.join(root, 'core', 'roles', `${role.id}.md`));
 

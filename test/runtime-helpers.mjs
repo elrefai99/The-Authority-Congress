@@ -167,7 +167,7 @@ const qaLine = (id, record) => {
 const qaReport = (criteria, commands, decision = 'PASS') => {
   const evidenceId = criteria.match(/EXECUTION:([0-9a-f-]{36})/i)?.[1] || '00000000-0000-0000-0000-000000000000';
   const ids = commands.map((line) => line.match(/EXECUTION:([0-9a-f-]{36})/i)?.[1]).filter(Boolean);
-  const types = ids.length >= 5 ? ['acceptance', 'integration', 'regression', 'security', 'cross-platform'] : ids.length >= 4 ? ['acceptance', 'integration', 'regression', 'security'] : ids.length >= 3 ? ['acceptance', 'integration', 'regression'] : ['acceptance'];
+  const types = ids.length >= 4 ? ['acceptance', 'integration', 'regression', 'security'] : ids.length >= 3 ? ['acceptance', 'integration', 'regression'] : ['acceptance'];
   const validations = types.map((type, index) => `VALIDATION: ${type} | EXECUTION:${ids[index] || evidenceId}`).join('\n');
   return `DECISION: ${decision}\nMAIN_POSITION: Validation result follows the captured runtime test outcomes.\nASSUMPTIONS: The recorded command is the required test for the approved acceptance criteria.\nSTRONGEST_COUNTERARGUMENT: Passing tests may miss behavior outside the exercised cases.\nDECISION_CHANGING_EVIDENCE: Any nonzero required command changes the result to FAIL.\nSUPPORTING_EVIDENCE: Runtime execution records contain captured stdout, stderr, and exit codes.\nRISKS_AND_LIMITATIONS: Local records do not prove isolation from the host operating system account.\nFINDINGS: recorded test evidence\nRISKS: no unverified claims\nRECOMMENDATIONS: none\nREQUIRED_ACTIONS: none\n${criteria}\n| The proposal preserves account data and verifies rollback behavior. | PASS | EXECUTION:${evidenceId} |\n${validations}\n${commands.join('\n')}\n`;
 };

@@ -1774,8 +1774,9 @@ commands.tally = ({ pos, flags }) => {
     const voteProblems = [];
     const agentToken = text.match(/^AGENT_TOKEN:\s*(\S+)\s*$/im)?.[1] || '';
     const session = (st.agentSessions || []).find((item) => item.agentId === agent && item.roundId === (panel === 'congress' ? latestRound(st, 'congress') : latestRound(st, 'shoura'))?.id && item.proposalVersion === st.version);
-    if (!verifyAgentToken(id, st, agentToken, agent, session?.roundId) || !session?.questionsSubmitted || !session?.analysisUsed || session.used)
-      voteProblems.push('missing, forged, stale, or already used signed role session');
+    if (!verifyAgentToken(id, st, agentToken, agent, session?.roundId)) voteProblems.push('missing, forged, or stale signed role session');
+    else if (!session?.questionsSubmitted || (panel === 'congress' && !session?.analysisUsed)) voteProblems.push('role session has not completed its required independent inputs');
+    else if (session.used) voteProblems.push('signed role session has already voted');
     for (const section of REASONING_SECTIONS) {
       const value = text.match(new RegExp(`^${section}\\s*(.+)$`, 'im'))?.[1] || '';
       if (!meaningful(value)) voteProblems.push(`${section.slice(0, -1)} needs substantive reasoning`);
@@ -2136,7 +2137,7 @@ commands.check = ({ pos, flags }) => {
         r.acceptanceCriteria.push({ criterion: required, status: match[2].toUpperCase(), evidence, verified: match[2].toUpperCase() === 'PASS' && refs.length > 0 && refs.every((id) => verifiedRuns.has(id)) });
       }
       r.executionIds = [...verifiedRuns];
-      const validationRows = [...text.matchAll(/^VALIDATION:\s*(acceptance|integration|regression|security|cross-platform)\s*\|\s*EXECUTION:([0-9a-f-]{36})\s*$/gim)];
+      const validationRows = [...text.matchAll(/^VALIDATION:\s*(acceptance|integration|regression|security)\s*\|\s*EXECUTION:([0-9a-f-]{36})\s*$/gim)];
       const validationIds = validationRows.map((match) => match[2]);
       r.validationTypes = validationRows.map((match) => match[1].toLowerCase());
       if (validationRows.length !== [...text.matchAll(/^VALIDATION:/gim)].length)

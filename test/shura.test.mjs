@@ -161,7 +161,7 @@ test('Shoura rejection cannot reach the Executive Authority', () => {
   assert.equal(JSON.parse(partialTally.stdout).result, 'NO_DECISION', 'three of four Shoura approvals passed');
   shoura.forEach((agent) => write(path.join(shouraDir, `${agent}.md`), voteFile('REJECT')));
   const tally = run('tally', id, '--panel', 'shoura', '--dir', shouraDir, '--objections', 'none');
-  assert.equal(JSON.parse(tally.stdout).result, 'REJECT');
+  assert.equal(JSON.parse(tally.stdout).result, 'REJECT', tally.stdout);
   transition(id, 'SHOURA_REJECTED');
   assertRun(run('state', id, '--to', 'AUTHORITY'), 1, 'rejected proposal reached execution');
 });
