@@ -684,11 +684,12 @@ commands.session = ({ pos, flags }) => {
   confirmConsolePhrase(`AUTHORIZE ${agents.length} ${panel.toUpperCase()} AGENT SESSIONS ${id} ${round.id}`, 'Agent session issuance');
   const issued = [];
   for (const currentAgent of agents) {
-    if (st.agentSessions.some((item) => item.agentId === currentAgent && item.roundId === round.id && item.proposalVersion === st.version))
+    const previous = [...st.agentSessions].reverse().find((item) => item.agentId === currentAgent && item.roundId === round.id && item.proposalVersion === st.version);
+    if (previous && !previous.used)
       die(`${currentAgent} already has a session for this round`);
     const nonce = randomBytes(16).toString('hex');
     const signature = signAgentToken(id, key, currentAgent, round.id, st.version, nonce);
-    st.agentSessions.push({ nonce, agentId: currentAgent, roundId: round.id, proposalVersion: st.version, questionsSubmitted: false, analysisUsed: false, used: false });
+    st.agentSessions.push({ nonce, agentId: currentAgent, roundId: round.id, proposalVersion: st.version, questionsSubmitted: previous?.questionsSubmitted || false, analysisUsed: previous?.analysisUsed || false, used: false });
     issued.push({ agentId: currentAgent, token: `${currentAgent}.${round.id}.${nonce}.${signature}` });
   }
   writeState(id, st);
@@ -1773,7 +1774,8 @@ commands.tally = ({ pos, flags }) => {
     const resolutions = [...text.matchAll(/^OBJECTION_RESOLUTION:\s*([A-Z]+-\d+)\s*[-:]\s*(RESOLVED|UNRESOLVED):\s*(.+?)\s*\|\s*EVIDENCE_REF:\s*(.+?)\s*\|\s*EVIDENCE_QUOTE:\s*"(.+?)"\s*$/gim)].map((match) => [match[0], match[1], match[3], match[4], match[5], match[2]]);
     const voteProblems = [];
     const agentToken = text.match(/^AGENT_TOKEN:\s*(\S+)\s*$/im)?.[1] || '';
-    const session = (st.agentSessions || []).find((item) => item.agentId === agent && item.roundId === (panel === 'congress' ? latestRound(st, 'congress') : latestRound(st, 'shoura'))?.id && item.proposalVersion === st.version);
+    const sessionNonce = agentToken.split('.')[2];
+    const session = (st.agentSessions || []).find((item) => item.nonce === sessionNonce && item.agentId === agent && item.roundId === (panel === 'congress' ? latestRound(st, 'congress') : latestRound(st, 'shoura'))?.id && item.proposalVersion === st.version);
     if (!verifyAgentToken(id, st, agentToken, agent, session?.roundId)) voteProblems.push('missing, forged, or stale signed role session');
     else if (!session?.questionsSubmitted || (panel === 'congress' && !session?.analysisUsed)) voteProblems.push('role session has not completed its required independent inputs');
     else if (session.used) voteProblems.push('signed role session has already voted');
@@ -2137,7 +2139,7 @@ commands.check = ({ pos, flags }) => {
         r.acceptanceCriteria.push({ criterion: required, status: match[2].toUpperCase(), evidence, verified: match[2].toUpperCase() === 'PASS' && refs.length > 0 && refs.every((id) => verifiedRuns.has(id)) });
       }
       r.executionIds = [...verifiedRuns];
-      const validationRows = [...text.matchAll(/^VALIDATION:\s*(acceptance|integration|regression|security)\s*\|\s*EXECUTION:([0-9a-f-]{36})\s*$/gim)];
+      const validationRows = [...text.matchAll(/^VALIDATION:[ \t]*(acceptance|integration|regression|security)[ \t]*\|[ \t]*EXECUTION:([0-9a-f-]{36})[ \t]*$/gim)];
       const validationIds = validationRows.map((match) => match[2]);
       r.validationTypes = validationRows.map((match) => match[1].toLowerCase());
       if (validationRows.length !== [...text.matchAll(/^VALIDATION:/gim)].length)

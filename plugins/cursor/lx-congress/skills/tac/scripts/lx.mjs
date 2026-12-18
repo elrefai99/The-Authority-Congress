@@ -280,7 +280,7 @@ function checkEvidence(claim, reference, quote, proposalId, decision = null) {
     return { status: 'QUOTE_NOT_FOUND', file: source.file, relevance: 'UNVERIFIED' };
   if (normalized(claim) !== normalizedExcerpt)
     return { status: 'SEMANTIC_REVIEW_REQUIRED', file: source.file, relevance: 'DIRECT_QUOTE_ONLY', semanticCorrectness: 'UNVERIFIED' };
-  const negativeClaim = /\b(?:not|never|no|without|cannot|can't|doesn't|isn't|aren't|failed|fails|fail|false|rejects?|unverified|unsafe)\b|لا|ليست?|لم|لن|غير|بدون|يفشل|فشل|ترفض|يرفض/iu.test(claim);
+  const negativeClaim = /\b(?:not|never|no|without|cannot|can't|doesn't|isn't|aren't|failed|fails|fail|false|rejects?|unverified|unsafe)\b/iu.test(claim) || normalized(claim).split(' ').some((word) => ['لا', 'ليس', 'ليست', 'لم', 'لن', 'غير', 'بدون', 'يفشل', 'فشل', 'ترفض', 'يرفض'].includes(word));
   if (decision === 'APPROVE' && negativeClaim)
     return { status: 'CONTRADICTED', file: source.file, relevance: 'DECISION_POLARITY', semanticCorrectness: 'CONTRADICTED' };
   return { status: 'RELEVANT_QUOTE', file: source.file, relevance: 'DIRECT_QUOTE', semanticCorrectness: 'DIRECT_QUOTE' };
@@ -684,11 +684,12 @@ commands.session = ({ pos, flags }) => {
   confirmConsolePhrase(`AUTHORIZE ${agents.length} ${panel.toUpperCase()} AGENT SESSIONS ${id} ${round.id}`, 'Agent session issuance');
   const issued = [];
   for (const currentAgent of agents) {
-    if (st.agentSessions.some((item) => item.agentId === currentAgent && item.roundId === round.id && item.proposalVersion === st.version))
+    const previous = [...st.agentSessions].reverse().find((item) => item.agentId === currentAgent && item.roundId === round.id && item.proposalVersion === st.version);
+    if (previous && !previous.used)
       die(`${currentAgent} already has a session for this round`);
     const nonce = randomBytes(16).toString('hex');
     const signature = signAgentToken(id, key, currentAgent, round.id, st.version, nonce);
-    st.agentSessions.push({ nonce, agentId: currentAgent, roundId: round.id, proposalVersion: st.version, questionsSubmitted: false, analysisUsed: false, used: false });
+    st.agentSessions.push({ nonce, agentId: currentAgent, roundId: round.id, proposalVersion: st.version, questionsSubmitted: previous?.questionsSubmitted || false, analysisUsed: previous?.analysisUsed || false, used: false });
     issued.push({ agentId: currentAgent, token: `${currentAgent}.${round.id}.${nonce}.${signature}` });
   }
   writeState(id, st);
@@ -1773,9 +1774,11 @@ commands.tally = ({ pos, flags }) => {
     const resolutions = [...text.matchAll(/^OBJECTION_RESOLUTION:\s*([A-Z]+-\d+)\s*[-:]\s*(RESOLVED|UNRESOLVED):\s*(.+?)\s*\|\s*EVIDENCE_REF:\s*(.+?)\s*\|\s*EVIDENCE_QUOTE:\s*"(.+?)"\s*$/gim)].map((match) => [match[0], match[1], match[3], match[4], match[5], match[2]]);
     const voteProblems = [];
     const agentToken = text.match(/^AGENT_TOKEN:\s*(\S+)\s*$/im)?.[1] || '';
-    const session = (st.agentSessions || []).find((item) => item.agentId === agent && item.roundId === (panel === 'congress' ? latestRound(st, 'congress') : latestRound(st, 'shoura'))?.id && item.proposalVersion === st.version);
-    if (!verifyAgentToken(id, st, agentToken, agent, session?.roundId) || !session?.questionsSubmitted || !session?.analysisUsed || session.used)
-      voteProblems.push('missing, forged, stale, or already used signed role session');
+    const sessionNonce = agentToken.split('.')[2];
+    const session = (st.agentSessions || []).find((item) => item.nonce === sessionNonce && item.agentId === agent && item.roundId === (panel === 'congress' ? latestRound(st, 'congress') : latestRound(st, 'shoura'))?.id && item.proposalVersion === st.version);
+    if (!verifyAgentToken(id, st, agentToken, agent, session?.roundId)) voteProblems.push('missing, forged, or stale signed role session');
+    else if (!session?.questionsSubmitted || (panel === 'congress' && !session?.analysisUsed)) voteProblems.push('role session has not completed its required independent inputs');
+    else if (session.used) voteProblems.push('signed role session has already voted');
     for (const section of REASONING_SECTIONS) {
       const value = text.match(new RegExp(`^${section}\\s*(.+)$`, 'im'))?.[1] || '';
       if (!meaningful(value)) voteProblems.push(`${section.slice(0, -1)} needs substantive reasoning`);

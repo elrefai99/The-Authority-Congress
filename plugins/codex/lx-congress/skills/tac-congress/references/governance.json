@@ -51,7 +51,7 @@
       ],
       "shouraThreshold": 4,
       "developers": 4,
-      "validation": ["acceptance", "regression", "integration", "security", "cross-platform"]
+      "validation": ["acceptance", "regression", "integration", "security"]
     }
   }
 }

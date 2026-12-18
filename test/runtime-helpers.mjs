@@ -53,7 +53,7 @@ const issueTestSession = (id, agentId, metadata = {}) => {
   const state = JSON.parse(fs.readFileSync(statePathFor(id), 'utf8'));
   const panel = state.panels.congress.includes(agentId) ? 'congress' : 'shoura';
   const round = [...state.rounds].reverse().find((item) => item.kind === panel);
-  const prior = state.agentSessions?.find((item) => item.agentId === agentId && item.roundId === round.id && item.proposalVersion === state.version);
+  const prior = [...(state.agentSessions || [])].reverse().find((item) => item.agentId === agentId && item.roundId === round.id && item.proposalVersion === state.version);
   const storedToken = testTokens.get(`${id}:${agentId}`);
   if (prior && !prior.used && storedToken) return storedToken;
   const nonce = randomBytes(16).toString('hex');
@@ -140,7 +140,8 @@ const prepareShoura = (id) => {
   transition(id, 'SHOURA_REVIEW');
   assertRun(run('round', id, 'shoura'), 0, 'Shoura round creation failed');
   const body = write('plan-body.md', planBody());
-  assertRun(run('report', id, '--kind', 'plan', '--actor', 'architecture-reviewer', '--body-file', body), 0, 'Shoura plan creation failed');
+  const reviewer = JSON.parse(run('status', id).stdout).state.panels.shoura[0];
+  assertRun(run('report', id, '--kind', 'plan', '--actor', reviewer, '--body-file', body), 0, 'Shoura plan creation failed');
   transition(id, 'SHOURA_VOTING');
 };
 const authorizeAuthority = (id, directory = 'shoura-votes') => {
