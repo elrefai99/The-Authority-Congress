@@ -3,8 +3,9 @@ import { assert, fs, path, spawnSync, test, root, runtime, temp, run, assertRun,
 const testArgs = (file) => process.versions.bun ? ['test', file] : ['--test', file];
 
 test('runtime execution records real QA output and rejects failed checks', () => {
-  const id = createProposal('simple');
+  const id = createProposal('full');
   authorizeAuthority(id);
+  const devOkTest = write('dev-ok.test.mjs', "import test from 'node:test'; import assert from 'node:assert/strict'; test('task check', () => assert.equal(1 + 1, 2));\n");
   const developers = ['developer-1', 'developer-2', 'developer-3', 'developer-4'];
   const taskIds = ['T-SETUP', 'T-2', 'T-3', 'T-4'];
   for (let index = 0; index < developers.length; index++)
@@ -12,7 +13,7 @@ test('runtime execution records real QA output and rejects failed checks', () =>
   const developerRecords = [];
   for (let index = 0; index < developers.length; index++) {
     assertRun(run('task', id, 'start', taskIds[index], '--actor', developers[index]), 0);
-    const taskResult = run('run', id, '--actor', developers[index], '--command', process.execPath, '--args', JSON.stringify(['-e', 'process.stdout.write("task ready")']), '--task', taskIds[index]);
+    const taskResult = run('run', id, '--actor', developers[index], '--command', process.execPath, '--args', JSON.stringify(testArgs(devOkTest)), '--task', taskIds[index]);
     assertRun(taskResult, 0, `Developer task ${taskIds[index]} failed`);
     developerRecords.push(JSON.parse(taskResult.stdout));
     assertRun(run('task', id, 'complete', taskIds[index], '--actor', developers[index], '--execution', JSON.parse(taskResult.stdout).id), 0);
@@ -32,20 +33,25 @@ test('runtime execution records real QA output and rejects failed checks', () =>
   const passing = runQaTest(id, 'qa-primary.test.mjs', 'T-SETUP');
   assertRun(passing, 0, 'actual Node test command failed');
   const passingRecord = JSON.parse(passing.stdout);
-  const npmTestFile = write('npm.test.mjs', "import test from 'node:test'; import assert from 'node:assert/strict'; test('package script', () => assert.equal(2 + 2, 4));\n");
-  write('package.json', JSON.stringify({ scripts: { test: process.versions.bun ? 'bun test npm.test.mjs' : 'node --test npm.test.mjs' } }));
-  const npmResult = process.versions.bun
-    ? run('run', id, '--actor', 'qa-engineer', '--task', 'T-SETUP', '--command', process.execPath, '--args', JSON.stringify(['run', 'test']))
-    : run('run', id, '--actor', 'qa-engineer', '--task', 'T-SETUP', '--command', 'npm', '--args', JSON.stringify(['test']));
-  assertRun(npmResult, 0, 'actual npm test command failed');
-  const npmRecord = JSON.parse(npmResult.stdout);
+  const pathResolvedCommand = run('run', id, '--actor', 'qa-engineer', '--task', 'T-SETUP', '--command', 'npm', '--args', JSON.stringify(['test']));
+  assertRun(pathResolvedCommand, 1, 'PATH-resolved npm execution bypassed the executable allowlist');
+  assert.match(pathResolvedCommand.stderr, /allowlist/);
+  const symlinkTarget = path.resolve(temp, '..', `${path.basename(temp)}-${id}-linked-tests`);
+  const symlinkPath = path.join(temp, `${id}-test-link`);
+  fs.mkdirSync(symlinkTarget, { recursive: true });
+  fs.writeFileSync(path.join(symlinkTarget, 'escape.test.mjs'), "import test from 'node:test'; test('outside test', () => {});\n");
+  fs.symlinkSync(symlinkTarget, symlinkPath, 'junction');
+  const linkedTest = path.relative(temp, path.join(symlinkPath, 'escape.test.mjs'));
+  const symlinkCommand = run('run', id, '--actor', 'qa-engineer', '--task', 'T-SETUP', '--command', process.execPath, '--args', JSON.stringify(testArgs(linkedTest)));
+  assertRun(symlinkCommand, 1, 'test symlink escaped the repository execution boundary');
+  assert.match(symlinkCommand.stderr, /allowlist/);
   const failingFile = write('qa-fail.test.mjs', "import test from 'node:test'; test('failure', () => { throw new Error('expected failure'); });\n");
   const failing = run('run', id, '--actor', 'qa-engineer', '--task', 'T-SETUP', '--command', process.execPath, '--args', JSON.stringify(testArgs(failingFile)));
   assertRun(failing, 1, 'failing test command returned success');
   const failingRecord = JSON.parse(failing.stdout);
   write(
     'qa-fail.md',
-    qaReport('| Unit tests | PASS | EXECUTION:' + passingRecord.id + ' |\n| npm tests | PASS | EXECUTION:' + npmRecord.id + ' |', [qaLine(id, passingRecord), qaLine(id, npmRecord), qaLine(id, failingRecord)])
+    qaReport('| Unit tests | PASS | EXECUTION:' + passingRecord.id + ' |', [qaLine(id, passingRecord), qaLine(id, failingRecord)])
   );
   const result = run('check', 'qa-fail.md', '--qa', '--id', id);
   assertRun(result, 1, 'QA with a failed command unexpectedly passed');
@@ -65,7 +71,8 @@ test('runtime execution records real QA output and rejects failed checks', () =>
     assertRun(result, 0, `QA execution failed for ${taskId}`);
     qaRecords.push(JSON.parse(result.stdout));
   }
-  write('qa-recovered.md', qaReport('| Unit tests | PASS | EXECUTION:' + recoveredRecord.id + ' |', qaRecords.map((record) => qaLine(id, record))));
+  write('qa-recovered.md', qaReport('| Unit tests | PASS | EXECUTION:' + recoveredRecord.id + ' |', qaRecords.map((record) => qaLine(id, record)), 'PASS', ['acceptance', 'integration', 'regression', 'security'].map((type, index) => [type, qaRecords[index].id])));
+  assert.equal((fs.readFileSync(path.join(temp, 'qa-recovered.md'), 'utf8').match(/^VALIDATION:/gm) || []).length, 4);
   assertRun(run('check', 'qa-recovered.md', '--qa', '--id', id), 0, 'recovered QA evidence failed');
   for (let index = 0; index < taskIds.length; index++)
     assertRun(run('task', id, 'verify', taskIds[index], '--actor', 'qa-engineer', '--execution', qaRecords[index].id), 0, `QA did not independently verify ${taskIds[index]}`);
@@ -86,24 +93,16 @@ test('QA rejects fabricated exit codes and reports without runtime provenance', 
   assert.ok(problems.some((problem) => problem.includes('no CMD evidence lines')));
 });
 
-test('legacy state migrates without deleting history and invalidates prior approvals', () => {
+test('state records reject unauthorized tampering', () => {
   const id = createProposal();
   const statePath = path.join(temp, '.lx-congress', 'records', 'proposals', id, 'state.json');
-  const legacy = JSON.parse(fs.readFileSync(statePath, 'utf8'));
-  delete legacy.schemaVersion;
-  legacy.panels = { congress: ['devils-advocate'], shoura: ['security-reviewer'], developers: 1 };
-  legacy.voteRecords = [{ panel: 'congress', result: 'PASS', proposalVersion: 1, round: 1 }];
-  fs.writeFileSync(statePath, JSON.stringify(legacy, null, 2) + '\n');
-  const migrated = JSON.parse(run('status', id).stdout).state;
-  assert.equal(migrated.schemaVersion, 2);
-  assert.equal(migrated.governanceVersion, 0);
-  assert.equal(migrated.migration.approvalsInvalidated, true);
-  assert.deepEqual(migrated.panels.congress, ['product-analyst', 'software-architect', 'senior-engineer', 'security-reliability', 'devils-advocate']);
-  assert.equal(migrated.voteRecords[0].result, 'PASS');
-  transition(id, 'CONGRESS_DELIBERATION');
-  const persisted = JSON.parse(fs.readFileSync(statePath, 'utf8'));
-  assert.equal(persisted.schemaVersion, 2);
-  assert.equal(persisted.voteRecords[0].governanceVersion, undefined);
+  const altered = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+  altered.state = 'SHOURA_APPROVED';
+  altered.approvals = { congress: { status: 'APPROVED' }, shoura: { status: 'APPROVED' } };
+  fs.writeFileSync(statePath, JSON.stringify(altered, null, 2) + '\n');
+  const result = run('status', id);
+  assertRun(result, 1, 'tampered governance state was accepted');
+  assert.match(result.stderr, /state integrity verification failed/);
 });
 
 test('write guard blocks traversal and symlink escapes', () => {
@@ -146,10 +145,14 @@ test('write guard blocks traversal and symlink escapes', () => {
   const escapedEvidence = run('tally', id, '--panel', 'congress', '--dir', voteDir, '--objections', 'none');
   assert.equal(JSON.parse(escapedEvidence.stdout).result, 'INCOMPLETE');
   assert.equal(JSON.parse(escapedEvidence.stdout).evidenceChecks[agents[0]].status, 'INACCESSIBLE_SOURCE');
+  fs.symlinkSync(outside, path.join(proposalDir, 'votes-link'), 'junction');
+  const escapedVoteDirectory = run('tally', id, '--panel', 'congress', '--dir', path.join('.lx-congress', 'records', 'proposals', id, 'votes-link'), '--objections', 'none');
+  assertRun(escapedVoteDirectory, 1, 'tally read votes from a directory symlink escaping proposal storage');
+  assert.match(escapedVoteDirectory.stderr, /directory inside this proposal record|must be inside this proposal record/);
 });
 
 test('The Authority enforces its six roles, task ownership, and independent QA approval', () => {
-  const id = createProposal('simple');
+  const id = createProposal('full');
   const changedProposal = write('manager-proposal.md', proposalBody('The proposal rejects manager-controlled scope changes.'));
   assertRun(run('report', id, '--kind', 'proposal', '--actor', 'authority-manager', '--body-file', changedProposal, '--created-by', 'PRESIDENT', '--reason', 'Manager scope edit'), 1, 'Manager changed approved scope');
   authorizeAuthority(id);
@@ -159,15 +162,28 @@ test('The Authority enforces its six roles, task ownership, and independent QA a
   assert.equal(authority.qa, 'qa-engineer');
   assert.equal(Object.values(authority).flat().length, 6);
   assertRun(run('task', id, 'add', '--actor', 'developer-1', '--task-id', 'T-INVALID', '--owner', 'developer-1', '--text', 'Implement assigned work and verify acceptance evidence.', '--files', 'src/invalid.mjs'), 1, 'Developer changed task ownership');
-  assertRun(run('task', id, 'add', '--actor', 'authority-manager', '--task-id', 'T-1', '--owner', 'developer-1', '--text', 'Implement assigned work and verify acceptance evidence.', '--files', 'src/owned.mjs'), 0);
+  assertRun(run('task', id, 'add', '--actor', 'authority-manager', '--task-id', 'T-1', '--owner', 'developer-1', '--text', 'Implement assigned work and verify acceptance evidence.', '--files', 'src/owned-dir'), 0);
   const taskRecordRoot = path.join(temp, '.lx-congress', 'records', 'proposals', id);
   assert.ok(fs.existsSync(path.join(taskRecordRoot, 'authority', 'manager', 'task-01.md')));
   assert.ok(fs.existsSync(path.join(taskRecordRoot, 'authority', 'developers', 'developer-1', 'task-01.md')));
   assertRun(run('task', id, 'start', 'T-1', '--actor', 'authority-manager'), 1, 'Manager started implementation task');
   assertRun(run('task', id, 'start', 'T-1', '--actor', 'developer-2'), 1, 'another Developer took task ownership');
+  const ownedLink = path.join(temp, 'src', 'owned-dir');
+  const unownedDir = path.join(temp, 'src', 'unowned-dir');
+  fs.mkdirSync(unownedDir, { recursive: true });
+  fs.symlinkSync(unownedDir, ownedLink, 'junction');
   assertRun(run('task', id, 'start', 'T-1', '--actor', 'developer-1'), 0);
+  const guard = path.join(root, 'core', 'runtime', 'guard.mjs');
+  const symlinkWrite = spawnSync(process.execPath, [guard, 'developer-1'], {
+    cwd: temp,
+    encoding: 'utf8',
+    input: JSON.stringify({ cwd: temp, tool_name: 'Write', tool_input: { file_path: 'src/owned-dir/escape.mjs' } }),
+    env: { ...process.env, CLAUDE_PROJECT_DIR: temp },
+  });
+  assert.equal(symlinkWrite.status, 2, 'developer ownership guard followed a symlink beyond its assigned directory');
   assertRun(run('run', id, '--actor', 'developer-2', '--command', process.execPath, '--args', JSON.stringify(['-e', 'process.exit(0)']), '--task', 'T-1'), 1, 'unassigned Developer executed task');
-  const implementation = run('run', id, '--actor', 'developer-1', '--command', process.execPath, '--args', JSON.stringify(['-e', 'process.exit(0)']), '--task', 'T-1');
+  const implementationTest = write('implementation.test.mjs', "import test from 'node:test'; import assert from 'node:assert/strict'; test('implementation check', () => assert.equal(2 + 2, 4));\n");
+  const implementation = run('run', id, '--actor', 'developer-1', '--command', process.execPath, '--args', JSON.stringify(testArgs(implementationTest)), '--task', 'T-1');
   assertRun(implementation, 0);
   const executionId = JSON.parse(implementation.stdout).id;
   assertRun(run('task', id, 'complete', 'T-1', '--actor', 'authority-manager', '--execution', executionId), 1, 'Manager approved Developer work');
@@ -178,7 +194,7 @@ test('The Authority enforces its six roles, task ownership, and independent QA a
 });
 
 test('final completion requires interactive Presidential acceptance', () => {
-  const id = createProposal('simple');
+  const id = createProposal('full');
   authorizeAuthority(id);
   const taskIds = ['T-1', 'T-2', 'T-3', 'T-4'];
   const developers = ['developer-1', 'developer-2', 'developer-3', 'developer-4'];
@@ -195,7 +211,8 @@ test('final completion requires interactive Presidential acceptance', () => {
   assertRun(run('task', id, 'complete', 'T-1', '--actor', 'developer-1', '--execution', implementationRecord.id), 0, 'task implementation lacked evidence');
   for (let index = 1; index < developers.length; index++) {
     assertRun(run('task', id, 'start', taskIds[index], '--actor', developers[index]), 0);
-    const result = run('run', id, '--actor', developers[index], '--command', process.execPath, '--args', JSON.stringify(['-e', 'process.stdout.write("implemented")']), '--task', taskIds[index]);
+    const implementationTest = write(`implementation-${taskIds[index]}.test.mjs`, "import test from 'node:test'; import assert from 'node:assert/strict'; test('implementation check', () => assert.equal(2 + 2, 4));\n");
+    const result = run('run', id, '--actor', developers[index], '--command', process.execPath, '--args', JSON.stringify(testArgs(implementationTest)), '--task', taskIds[index]);
     assertRun(result, 0);
     assertRun(run('task', id, 'complete', taskIds[index], '--actor', developers[index], '--execution', JSON.parse(result.stdout).id), 0);
   }
@@ -208,9 +225,19 @@ test('final completion requires interactive Presidential acceptance', () => {
     qaRecords.push(JSON.parse(result.stdout));
   }
   const qaRecord = qaRecords[0];
-  write('qa-pass.md', qaReport('| Unit tests | PASS | EXECUTION:' + qaRecord.id + ' |', qaRecords.map((record) => qaLine(id, record))));
+  write('qa-pass.md', qaReport('| Unit tests | PASS | EXECUTION:' + qaRecord.id + ' |', qaRecords.map((record) => qaLine(id, record)), 'PASS', ['acceptance', 'integration', 'regression', 'security'].map((type, index) => [type, qaRecords[index].id])));
+  assert.equal((fs.readFileSync(path.join(temp, 'qa-pass.md'), 'utf8').match(/^VALIDATION:/gm) || []).length, 4);
   const qa = run('check', 'qa-pass.md', '--qa', '--id', id);
   assertRun(qa, 0, 'valid QA evidence failed');
+  const qaLines = fs.readFileSync(path.join(temp, 'qa-pass.md'), 'utf8').split(/\r?\n/);
+  const validationIndexes = qaLines.flatMap((line, index) => line.startsWith('VALIDATION:') ? [index] : []);
+  const acceptanceExecution = qaLines[validationIndexes[0]].split('EXECUTION:')[1];
+  qaLines[validationIndexes[1]] = qaLines[validationIndexes[1]].replace(/EXECUTION:[0-9a-f-]{36}/i, `EXECUTION:${acceptanceExecution}`);
+  write('qa-duplicate-validation.md', qaLines.join('\n'));
+  const duplicateValidation = run('check', 'qa-duplicate-validation.md', '--qa', '--id', id);
+  assertRun(duplicateValidation, 1, 'one successful execution was reused to claim multiple validation types');
+  assert.ok(JSON.parse(duplicateValidation.stdout).results[0].problems.includes('each validation type requires a distinct execution record'));
+  assertRun(run('check', 'qa-pass.md', '--qa', '--id', id), 0, 'valid QA evidence did not restore the passing QA state');
   for (let index = 0; index < taskIds.length; index++)
     assertRun(run('task', id, 'verify', taskIds[index], '--actor', 'qa-engineer', '--execution', qaRecords[index].id), 0);
   assert.equal(transition(id, 'AUTHORITY_REVIEW'), 'AUTHORITY_REVIEW');
@@ -236,7 +263,8 @@ test('failed Authority tasks record retry state and stop after two retries', () 
   authorizeAuthority(id);
   assertRun(run('task', id, 'add', '--actor', 'authority-manager', '--task-id', 'T-RETRY', '--owner', 'developer-1', '--text', 'Implement the approved work and preserve the assigned file boundary.', '--files', 'src/retry.mjs'), 0);
   assertRun(run('task', id, 'start', 'T-RETRY', '--actor', 'developer-1'), 0);
-  const failed = run('run', id, '--actor', 'developer-1', '--command', process.execPath, '--args', JSON.stringify(['-e', 'process.exit(1)']), '--task', 'T-RETRY');
+  const failedTest = write('dev-fail.test.mjs', "import test from 'node:test'; import assert from 'node:assert/strict'; test('task check', () => assert.equal(1, 2));\n");
+  const failed = run('run', id, '--actor', 'developer-1', '--command', process.execPath, '--args', JSON.stringify(testArgs(failedTest)), '--task', 'T-RETRY');
   assertRun(failed, 1, 'failed task command returned success');
   assert.equal(JSON.parse(run('status', id).stdout).state.tasks[0].status, 'FAILED');
   assertRun(run('task', id, 'retry', 'T-RETRY', '--actor', 'developer-1'), 0);

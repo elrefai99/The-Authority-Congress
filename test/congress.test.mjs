@@ -1,4 +1,4 @@
-import { assert, evaluateCompliance, fs, path, test, root, runtime, temp, run, assertRun, write, proposalBody, seedCongressRound, planBody, createProposal, transition, startCongress, voteFile, writeVotes, passCongress, prepareShoura, authorizeAuthority, runQaTest, qaLine, qaReport } from './runtime-helpers.mjs';
+import { assert, evaluateCompliance, fs, path, test, root, runtime, temp, run, assertRun, write, issueTestSession, proposalBody, seedCongressRound, planBody, createProposal, transition, startCongress, voteFile, writeVotes, passCongress, prepareShoura, authorizeAuthority, runQaTest, qaLine, qaReport } from './runtime-helpers.mjs';
 
 test('compliance engine fails closed for missing constitutional evidence', () => {
   const vote = evaluateCompliance('CONGRESS_VOTE', {
@@ -47,14 +47,49 @@ test('new proposal immediately records the exact initial request in Markdown', (
   assert.equal(fs.readFileSync(idea, 'utf8'), `# Original request\n\n${originalRequest}\n`);
 });
 
+test('simple, medium, and full tiers use distinct trusted governance rosters', () => {
+  const counts = [
+    ['simple', 3, 2, 1],
+    ['medium', 4, 3, 2],
+    ['full', 5, 4, 4],
+  ];
+  for (const [tier, congress, shoura, developers] of counts) {
+    const result = run('new', `${tier} tier`, '--tier', tier);
+    assertRun(result, 0);
+    const state = JSON.parse(run('status', JSON.parse(result.stdout).id).stdout).state;
+    assert.equal(state.panels.congress.length, congress);
+    assert.equal(state.panels.shoura.length, shoura);
+    assert.equal(state.panels.authority.developers.length, developers);
+  }
+});
+
+test('a non-interactive session request does not poison legacy state migration', () => {
+  const id = createProposal('simple');
+  startCongress(id);
+  const proposalDir = path.join(temp, '.lx-congress', 'records', 'proposals', id);
+  const statePath = path.join(proposalDir, 'state.json');
+  const keyPath = path.join(temp, '.lx-congress', 'keys', `${id}.key`);
+  const state = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+  state.schemaVersion = 2;
+  delete state.integrity;
+  fs.writeFileSync(statePath, JSON.stringify(state, null, 2) + '\n');
+  fs.rmSync(keyPath, { force: true });
+  const failed = run('session', id, 'issue', '--panel', 'congress');
+  assertRun(failed, 1);
+  assert.match(failed.stderr, /requires an interactive console/);
+  assert.equal(fs.existsSync(keyPath), false);
+  assert.equal(JSON.parse(run('status', id).stdout).state.schemaVersion, 3);
+});
+
 test('Congress question and analysis commands record round-scoped evidence', () => {
   const id = createProposal();
   transition(id, 'CONGRESS_DELIBERATION');
   assertRun(run('round', id, 'congress'), 0, 'Congress discussion round failed');
   assert.ok(fs.existsSync(path.join(temp, '.lx-congress', 'records', 'proposals', id, 'congress', 'rounds', 'round-01.md')));
   const agent = JSON.parse(run('status', id).stdout).state.panels.congress[0];
+  const token = issueTestSession(id, agent, { questionsSubmitted: false, analysisUsed: false });
   const questions = write('congress-questions.md', 'QUESTION 1: Which API migration checks prove account data remains consistent during concurrent updates and rollback?\nREASON 1: The migration can race concurrent account writes.\nAFFECTS 1: Account data consistency acceptance check.\nQUESTION 2: How will rollback restore account state if concurrent API migration writes fail?\nREASON 2: Failed writes can corrupt rollback snapshots.\nAFFECTS 2: Recovery behavior acceptance check.\nQUESTION 3: What acceptance measure detects data loss?\nREASON 3: Undetected loss could pass superficial migration checks.\nAFFECTS 3: Data integrity verification.\n');
-  const added = run('questions', id, 'add', '--agent', agent, '--body-file', questions);
+  const added = run('questions', id, 'add', '--agent', agent, '--token', token, '--body-file', questions);
   assertRun(added, 0, 'constitutional questions were not recorded');
   const records = JSON.parse(added.stdout).questions;
   assert.equal(records.length, 3);
@@ -63,7 +98,7 @@ test('Congress question and analysis commands record round-scoped evidence', () 
   assertRun(answer, 1, 'noninteractive answer was accepted as a Presidential response');
   assert.match(answer.stderr, /requires an interactive console/);
   const analysis = write('independent-analysis.md', 'MAIN_POSITION: The migration should preserve account consistency.\nASSUMPTIONS: Transactional snapshots remain available during concurrent writes.\nEVIDENCE: The proposal defines rollback acceptance criteria and data checks.\nRISKS: Snapshot races can lose recent account updates.\n');
-  assertRun(run('analysis', id, '--agent', agent, '--body-file', analysis), 0, 'independent Congress analysis was not recorded');
+  assertRun(run('analysis', id, '--agent', agent, '--token', token, '--body-file', analysis), 0, 'independent Congress analysis was not recorded');
   const state = JSON.parse(run('status', id).stdout).state;
   assert.equal(state.questions.filter((item) => item.agentId === agent && item.answerStatus === 'PENDING').length, 3);
   assert.ok(state.analyses.some((item) => item.agentId === agent && item.roundId === state.rounds.at(-1).id));
@@ -199,6 +234,22 @@ test('Arabic proposal evidence is retrieved and tallied', () => {
   assert.equal(JSON.parse(tally.stdout).result, 'PASS', tally.stdout);
 });
 
+test('tally rejects forged role tokens even when a vote file uses a trusted agent name', () => {
+  const id = createProposal('simple');
+  startCongress(id);
+  const agents = JSON.parse(run('status', id).stdout).state.panels.congress;
+  const voteDir = path.join('.lx-congress', 'records', 'proposals', id, 'forged-votes');
+  writeVotes(id, voteDir, agents, 'APPROVE');
+  const forged = path.join(voteDir, `${agents[0]}.md`);
+  write(forged, fs.readFileSync(path.join(temp, '.lx-congress', 'records', 'proposals', id, forged), 'utf8').replace(/^AGENT_TOKEN:.*$/m, 'AGENT_TOKEN: product-analyst.fake-round.invalid.invalid'));
+  transition(id, 'CONGRESS_VOTING');
+  const result = run('tally', id, '--panel', 'congress', '--dir', voteDir, '--objections', 'none');
+  assertRun(result, 0);
+  const tally = JSON.parse(result.stdout);
+  assert.equal(tally.result, 'INCOMPLETE');
+  assert.ok(tally.invalid.some((item) => item.problems.some((problem) => problem.includes('signed role session'))));
+});
+
 test('vote tally binds trusted members, thresholds, evidence, objections, versions, and discussion rounds', () => {
   const id = createProposal();
   startCongress(id);
@@ -261,7 +312,7 @@ test('vote tally binds trusted members, thresholds, evidence, objections, versio
   assert.equal(JSON.parse(result.stdout).result, 'PASS', result.stdout);
   const tally = JSON.parse(result.stdout);
   assert.equal(tally.evidenceChecks[agents[0]].status, 'RELEVANT_QUOTE');
-  assert.equal(tally.evidenceChecks[agents[0]].semanticCorrectness, 'UNVERIFIED');
+  assert.equal(tally.evidenceChecks[agents[0]].semanticCorrectness, 'DIRECT_QUOTE');
   assert.match(tally.evidenceChecks[agents[0]].retrievedExcerpt, /preserves account data/);
   assert.equal(tally.reports.length, 5);
   assert.ok(tally.reports.every((file) => fs.existsSync(path.join(temp, file))));
@@ -276,7 +327,7 @@ test('Congress rejection and tied votes cannot advance to Shoura', () => {
   const rejectedDir = writeVotes(rejectedId, 'rejected-votes', congress, 'REJECT');
   transition(rejectedId, 'CONGRESS_VOTING');
   const rejected = run('tally', rejectedId, '--panel', 'congress', '--dir', rejectedDir, '--objections', 'none');
-  assert.equal(JSON.parse(rejected.stdout).result, 'REJECT');
+  assert.equal(JSON.parse(rejected.stdout).result, 'REJECT', rejected.stdout);
   transition(rejectedId, 'CONGRESS_REJECTED');
   assertRun(run('state', rejectedId, '--to', 'SHOURA_REVIEW'), 1, 'Congress rejection reached Shoura');
 

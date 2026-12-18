@@ -8,7 +8,10 @@ const failure = (ruleId, condition, artifact, explanation, remediation, status =
 });
 
 export function evaluateCompliance(action, context = {}) {
-  const { state, panel = {}, round = {}, artifacts = {} } = context;
+  const { state, panel = {}, round = {}, artifacts = {}, tier = {} } = context;
+  const expectedCongress = tier.congress?.length || 5;
+  const expectedShoura = tier.shoura?.length || 4;
+  const expectedDevelopers = tier.developers || 4;
   const failures = [];
   if (!state || typeof state.state !== 'string')
     failures.push(failure('CG-STATE-001', 'workflow state exists', 'state.json', 'Workflow state is missing or malformed.', 'Restore a valid persisted workflow state.', 'INVALID_STATE'));
@@ -24,8 +27,8 @@ export function evaluateCompliance(action, context = {}) {
   if (action === 'CONGRESS_VOTE') {
     if (!artifacts.proposalExists)
       failures.push(failure('CG-CONGRESS-010', 'current Proposal integrity is valid', 'proposal-v<n>.md', 'Congress voting is blocked because the current Proposal is missing or has changed since version creation.', 'Restore the versioned Proposal artifact and its recorded digest.'));
-    if (panel.congress?.length !== 5)
-      failures.push(failure('CG-CONGRESS-001', 'five configured Congress members', 'governance.json', 'Congress must have exactly five voting members.', 'Restore the five-member Congress roster.', 'INVALID_STATE'));
+    if (panel.congress?.length !== expectedCongress)
+      failures.push(failure('CG-CONGRESS-001', 'Congress matches configured tier size', 'governance.json', `Congress must have ${expectedCongress} voting members for this tier.`, 'Restore the tier Congress roster.', 'INVALID_STATE'));
     for (const agent of panel.congress || []) {
       const questions = (round.questions || []).filter((item) => item.agentId === agent);
       const normalizedQuestions = new Set(questions.map((item) => item.normalizedText || item.text?.toLocaleLowerCase().replace(/\s+/g, ' ').trim()));
@@ -49,8 +52,8 @@ export function evaluateCompliance(action, context = {}) {
   }
 
   if (action === 'SHOURA_VOTE') {
-    if (panel.shoura?.length !== 4)
-      failures.push(failure('CG-SHOURA-001', 'four configured Shoura members', 'governance.json', 'Shoura must have exactly four voting members.', 'Restore the four-member Shoura roster.', 'INVALID_STATE'));
+    if (panel.shoura?.length !== expectedShoura)
+      failures.push(failure('CG-SHOURA-001', 'Shoura matches configured tier size', 'governance.json', `Shoura must have ${expectedShoura} voting members for this tier.`, 'Restore the tier Shoura roster.', 'INVALID_STATE'));
     if (!artifacts.proposalExists)
       failures.push(failure('CG-SHOURA-002', 'current proposal exists', 'proposal-v<n>.md', 'Shoura cannot review a missing proposal.', 'Create the current proposal version.'));
     if (!['APPROVED', 'PRESIDENT_OVERRIDE'].includes(state?.proposalStatus))
@@ -61,8 +64,8 @@ export function evaluateCompliance(action, context = {}) {
       failures.push(failure('CG-SHOURA-004', 'Congress authorization exists', 'voteRecords or presidential/decisions.md', 'Congress has no passing vote or recorded override.', 'Obtain a valid Congress approval or Presidential override.'));
     if (artifacts.congressAuthorized !== true)
       failures.push(failure('CG-SHOURA-007', 'Congress authorization is backed by its vote or override record', 'approvals.congress', 'Congress authorization has no matching, current decision record.', 'Restore a valid Congress vote or recorded override.'));
-    if (artifacts.finalVoteRequired && (!artifacts.latestVote || artifacts.latestVote.result !== 'PASS' || artifacts.latestVote.approved !== 4))
-      failures.push(failure('CG-SHOURA-005', 'four explicit approvals exist', 'voteRecords', 'Shoura requires four explicit approvals in the current round.', 'Obtain and record all four Shoura approvals.'));
+    if (artifacts.finalVoteRequired && (!artifacts.latestVote || artifacts.latestVote.result !== 'PASS' || artifacts.latestVote.approved !== expectedShoura))
+      failures.push(failure('CG-SHOURA-005', 'unanimous explicit approvals exist', 'voteRecords', `Shoura requires ${expectedShoura} explicit approvals in this tier.`, 'Obtain and record every Shoura approval.'));
     const blockers = (state?.objections || []).filter((item) => item.status === 'OPEN' && (item.type === 'security' || (item.type === 'data-loss' && item.severity === 'critical')));
     if (blockers.length)
       failures.push(failure('CG-BLOCKER-002', 'no open critical security or data-loss blocker', 'objections', `Open critical blockers prevent Shoura finalization: ${blockers.map((item) => item.id).join(', ')}.`, 'Independently verify remediation and close each blocker.'));
@@ -70,8 +73,8 @@ export function evaluateCompliance(action, context = {}) {
 
   if (action === 'EXECUTION') {
     const authority = state?.panels?.authority;
-    if (authority?.manager !== 'authority-manager' || authority?.qa !== 'qa-engineer' || !Array.isArray(authority.developers) || authority.developers.length !== 4 || new Set(authority.developers).size !== 4 || authority.developers.some((agent) => !/^developer-[1-4]$/.test(agent)))
-      failures.push(failure('CG-AUTHORITY-001', 'Authority roster has one Manager, four distinct Developers, and one QA Engineer', 'state.json:panels.authority', 'Execution is blocked because Authority roles or ownership roster are incomplete.', 'Restore the exact six-role Authority roster.', 'INVALID_STATE'));
+    if (authority?.manager !== 'authority-manager' || authority?.qa !== 'qa-engineer' || !Array.isArray(authority.developers) || authority.developers.length !== expectedDevelopers || new Set(authority.developers).size !== expectedDevelopers || authority.developers.some((agent) => !/^developer-[1-4]$/.test(agent)))
+      failures.push(failure('CG-AUTHORITY-001', 'Authority roster matches configured tier size', 'state.json:panels.authority', 'Execution is blocked because Authority roles or ownership roster are incomplete.', 'Restore the tier Authority roster.', 'INVALID_STATE'));
     if (!artifacts.proposalExists)
       failures.push(failure('CG-EXEC-001', 'proposal exists', 'proposal-v<n>.md', 'Execution requires an existing proposal.', 'Create a proposal before execution.'));
     if (!artifacts.planExists)

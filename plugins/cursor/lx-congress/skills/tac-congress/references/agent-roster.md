@@ -1,6 +1,6 @@
 # LX Congress — Canonical Agent Roster
 
-Every tier uses five Congress agents and four Shoura agents. The full workflow uses **15 subagent instances across three sequential stages**.
+Simple uses three Congress agents, two Shoura agents, and one Developer. Medium uses four Congress agents, three Shoura agents, and two Developers. Full uses all listed roles and **15 subagent instances across three sequential stages**.
 
 ## Congress — 5 agents
 1. `lx-product-analyst` — Product Analyst
@@ -27,7 +27,7 @@ Approval threshold: **unanimous 4 of 4**. An unresolved critical security or dat
 5. `lx-developer-4` — Developer 4, exclusive assigned files
 6. `lx-qa-engineer` — independent QA Engineer
 
-The four Developers are four separately spawned subagent instances, not one agent counted four times. The Manager assigns four non-overlapping workstreams. If four safe workstreams cannot be formed within the approved scope, stop and ask the President; never invent work or create overlapping file ownership.
+Full tier Developers are four separately spawned subagent instances, not one agent counted four times. The Manager assigns the number of non-overlapping workstreams set by the tier. If safe workstreams cannot be formed within approved scope, stop and ask the President; never invent work or create overlapping file ownership.
 
 ## Totals and concurrency
 - Congress: 5
@@ -37,4 +37,4 @@ The four Developers are four separately spawned subagent instances, not one agen
 - **Peak concurrency: 6** (the Authority stage); the three councils run sequentially.
 - There are 15 distinct role definitions, including four separately named Developer roles.
 
-Every tier uses all 5 Congress roles, all 4 Shoura roles, and all 6 Authority roles.
+The `simple` and `medium` tiers use the first configured roles in `governance.json` and the configured number of Developers. Full uses all listed roles.

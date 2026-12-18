@@ -1,11 +1,12 @@
 {
   "name": "lx-congress",
-  "version": "1.1.1",
+  "version": "1.1.2",
+  "repository": "https://github.com/elrefai99/The-Authority-Congress",
   "description": "Self-contained governance workflow: Congress proposes, Shoura reviews, The Authority executes, and the President decides.",
   "author": {
     "name": "Mohammed Elrefai"
   },
-  "license": "MIT",
+  "license": "Apache-2.0",
   "keywords": [
     "governance",
     "coding-agent",

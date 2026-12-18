@@ -27,10 +27,23 @@ const target = ti.file_path || ti.notebook_path || ti.path;
 if (!target) process.exit(0); // not a file write we understand (e.g. other tool); nothing to guard
 
 const root = fs.realpathSync(path.resolve(process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd()));
-const abs = path.resolve(root, target);
+let abs = path.resolve(root, target);
 const within = (child, parent) => {
   const r = path.relative(parent, child);
   return r === '' || (!r.startsWith('..') && !path.isAbsolute(r));
+};
+const containsSymlink = (targetPath) => {
+  const relative = path.relative(root, targetPath);
+  let current = root;
+  for (const part of relative.split(path.sep).filter(Boolean)) {
+    current = path.join(current, part);
+    try {
+      if (fs.lstatSync(current).isSymbolicLink()) return true;
+    } catch {
+      break;
+    }
+  }
+  return false;
 };
 
 let existing = abs;
@@ -39,11 +52,15 @@ while (!fs.existsSync(existing)) {
   if (parent === existing) block('could not resolve target path; blocking write');
   existing = parent;
 }
-if (!within(fs.realpathSync(existing), root)) block('target resolves outside the project root; blocking write');
+abs = path.resolve(fs.realpathSync(existing), path.relative(existing, abs));
+if (!within(abs, root)) block('target resolves outside the project root; blocking write');
 
 const lx = path.join(root, '.lx-congress');
 const records = path.join(lx, 'records', 'proposals');
+const keys = path.join(lx, 'keys');
 const orchestratorOnly = (p) => /(^|[\\/])(state\.json|history\.md)$/.test(p) || /[\\/]presidential[\\/]/.test(p);
+
+if (within(abs, keys)) block('TAC integrity keys are protected from agent writes');
 
 if (within(abs, lx)) {
   if (!within(abs, records))
@@ -63,6 +80,7 @@ if (within(abs, path.join(root, '.claude', 'agents')) || within(abs, path.join(r
 }
 
 if (developerProfile) {
+  if (containsSymlink(path.resolve(root, target))) block('developers may not write through symbolic links');
   const proposals = path.join(lx, 'records', 'proposals');
   let assignments = [];
   if (fs.existsSync(proposals)) {
@@ -77,7 +95,19 @@ if (developerProfile) {
     }
   }
   if (assignments.length !== 1) block(`${profile} needs exactly one active task assignment`);
-  const owned = assignments[0].files.map((file) => path.resolve(root, file));
+  const owned = assignments[0].files.map((file) => {
+    let resolved = path.resolve(root, file);
+    if (containsSymlink(resolved)) block('assigned paths may not contain symbolic links');
+    let parent = resolved;
+    while (!fs.existsSync(parent)) {
+      const next = path.dirname(parent);
+      if (next === parent) block('could not resolve assigned file path');
+      parent = next;
+    }
+    resolved = path.resolve(fs.realpathSync(parent), path.relative(parent, resolved));
+    if (!within(resolved, root)) block('assigned file resolves outside the project root');
+    return resolved;
+  });
   if (!owned.some((file) => within(abs, file))) block(`${profile} cannot write outside its assigned files: ${path.relative(root, abs)}`);
   process.exit(0);
 }

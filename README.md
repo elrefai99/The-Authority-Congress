@@ -69,7 +69,7 @@ $tac-veto Record my explicit decision to override proposal <ID> at <stage> becau
 | Shoura | 4 | Review architecture, code quality, security, and feasibility. Requires unanimous 4/4 approval and no unresolved critical security or data-loss blocker. |
 | The Authority | 6 | One Manager, four separate Developers with distinct ownership, and one independent QA Engineer. |
 
-Every tier uses all 5 Congress roles, all 4 Shoura roles, and all 6 Authority roles: one Manager, four separately assigned Developers, and one independent QA Engineer.
+Simple uses 3 Congress members, 2 Shoura members, and 1 Developer. Medium uses 4, 3, and 2. Full uses all 5 Congress roles, all 4 Shoura roles, and all 4 Developers. Every tier has one Manager and one independent QA Engineer.
 
 ## Workflow and Governance
 
@@ -105,7 +105,7 @@ Read-only work stays entirely in the conversation, including review findings and
 
 TAC supports Node.js 20 or newer, including Node.js 26, and Bun. CI builds and tests on Windows, Ubuntu, and macOS with Node.js 20, 22, and 26, plus Bun on Ubuntu. Multi-agent workflows use native subagents provided by each coding agent.
 
-The adapter matrix separates configured features from host guarantees. No adapter currently verifies agent identity, governance authorization, filesystem isolation, or execution isolation. Ballots use configured role filenames but remain unauthenticated; the President must review them before approving each stage handoff. Vote evidence requires a retrieved source section and exact quote. Runtime checks report only lexical relevance and direct polarity conflicts; semantic correctness remains unverified.
+The adapter matrix separates runtime controls from host guarantees. TAC issues signed, proposal and round scoped, single use role sessions for persistent Congress questions, analysis, and ballots. This verifies role credential possession; it cannot authenticate which host agent authored a report or isolate processes from the host operating system account. Runtime commands enforce an executable and argument allowlist, while OS level filesystem and process isolation remain host responsibilities. Vote evidence requires a retrieved source section, an exact quote, and an evidence claim matching that quote; direct decision polarity conflicts are rejected. These checks cannot establish that a claim is true or prove broader semantic entailment. Cross-platform guarantees require the repository's CI matrix; a local run verifies only its current operating system.
 
 ## Documentation
 
