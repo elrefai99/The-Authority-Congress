@@ -47,6 +47,40 @@ test('new proposal immediately records the exact initial request in Markdown', (
   assert.equal(fs.readFileSync(idea, 'utf8'), `# Original request\n\n${originalRequest}\n`);
 });
 
+test('simple, medium, and full tiers use distinct trusted governance rosters', () => {
+  const counts = [
+    ['simple', 3, 2, 1],
+    ['medium', 4, 3, 2],
+    ['full', 5, 4, 4],
+  ];
+  for (const [tier, congress, shoura, developers] of counts) {
+    const result = run('new', `${tier} tier`, '--tier', tier);
+    assertRun(result, 0);
+    const state = JSON.parse(run('status', JSON.parse(result.stdout).id).stdout).state;
+    assert.equal(state.panels.congress.length, congress);
+    assert.equal(state.panels.shoura.length, shoura);
+    assert.equal(state.panels.authority.developers.length, developers);
+  }
+});
+
+test('a non-interactive session request does not poison legacy state migration', () => {
+  const id = createProposal('simple');
+  startCongress(id);
+  const proposalDir = path.join(temp, '.lx-congress', 'records', 'proposals', id);
+  const statePath = path.join(proposalDir, 'state.json');
+  const keyPath = path.join(temp, '.lx-congress', 'keys', `${id}.key`);
+  const state = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+  state.schemaVersion = 2;
+  delete state.integrity;
+  fs.writeFileSync(statePath, JSON.stringify(state, null, 2) + '\n');
+  fs.rmSync(keyPath, { force: true });
+  const failed = run('session', id, 'issue', '--panel', 'congress');
+  assertRun(failed, 1);
+  assert.match(failed.stderr, /requires an interactive console/);
+  assert.equal(fs.existsSync(keyPath), false);
+  assert.equal(JSON.parse(run('status', id).stdout).state.schemaVersion, 3);
+});
+
 test('Congress question and analysis commands record round-scoped evidence', () => {
   const id = createProposal();
   transition(id, 'CONGRESS_DELIBERATION');

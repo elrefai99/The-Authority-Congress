@@ -62,7 +62,8 @@ test('runtime execution records real QA output and rejects failed checks', () =>
     assertRun(result, 0, `QA execution failed for ${taskId}`);
     qaRecords.push(JSON.parse(result.stdout));
   }
-  write('qa-recovered.md', qaReport('| Unit tests | PASS | EXECUTION:' + recoveredRecord.id + ' |', qaRecords.map((record) => qaLine(id, record))));
+  write('qa-recovered.md', qaReport('| Unit tests | PASS | EXECUTION:' + recoveredRecord.id + ' |', qaRecords.map((record) => qaLine(id, record)), 'PASS', ['acceptance', 'integration', 'regression', 'security'].map((type, index) => [type, qaRecords[index].id])));
+  assert.equal((fs.readFileSync(path.join(temp, 'qa-recovered.md'), 'utf8').match(/^VALIDATION:/gm) || []).length, 4);
   assertRun(run('check', 'qa-recovered.md', '--qa', '--id', id), 0, 'recovered QA evidence failed');
   for (let index = 0; index < taskIds.length; index++)
     assertRun(run('task', id, 'verify', taskIds[index], '--actor', 'qa-engineer', '--execution', qaRecords[index].id), 0, `QA did not independently verify ${taskIds[index]}`);
@@ -203,9 +204,19 @@ test('final completion requires interactive Presidential acceptance', () => {
     qaRecords.push(JSON.parse(result.stdout));
   }
   const qaRecord = qaRecords[0];
-  write('qa-pass.md', qaReport('| Unit tests | PASS | EXECUTION:' + qaRecord.id + ' |', qaRecords.map((record) => qaLine(id, record))));
+  write('qa-pass.md', qaReport('| Unit tests | PASS | EXECUTION:' + qaRecord.id + ' |', qaRecords.map((record) => qaLine(id, record)), 'PASS', ['acceptance', 'integration', 'regression', 'security'].map((type, index) => [type, qaRecords[index].id])));
+  assert.equal((fs.readFileSync(path.join(temp, 'qa-pass.md'), 'utf8').match(/^VALIDATION:/gm) || []).length, 4);
   const qa = run('check', 'qa-pass.md', '--qa', '--id', id);
   assertRun(qa, 0, 'valid QA evidence failed');
+  const qaLines = fs.readFileSync(path.join(temp, 'qa-pass.md'), 'utf8').split(/\r?\n/);
+  const validationIndexes = qaLines.flatMap((line, index) => line.startsWith('VALIDATION:') ? [index] : []);
+  const acceptanceExecution = qaLines[validationIndexes[0]].split('EXECUTION:')[1];
+  qaLines[validationIndexes[1]] = qaLines[validationIndexes[1]].replace(/EXECUTION:[0-9a-f-]{36}/i, `EXECUTION:${acceptanceExecution}`);
+  write('qa-duplicate-validation.md', qaLines.join('\n'));
+  const duplicateValidation = run('check', 'qa-duplicate-validation.md', '--qa', '--id', id);
+  assertRun(duplicateValidation, 1, 'one successful execution was reused to claim multiple validation types');
+  assert.ok(JSON.parse(duplicateValidation.stdout).results[0].problems.includes('each validation type requires a distinct execution record'));
+  assertRun(run('check', 'qa-pass.md', '--qa', '--id', id), 0, 'valid QA evidence did not restore the passing QA state');
   for (let index = 0; index < taskIds.length; index++)
     assertRun(run('task', id, 'verify', taskIds[index], '--actor', 'qa-engineer', '--execution', qaRecords[index].id), 0);
   assert.equal(transition(id, 'AUTHORITY_REVIEW'), 'AUTHORITY_REVIEW');

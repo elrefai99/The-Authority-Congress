@@ -1891,7 +1891,7 @@ commands.tally = ({ pos, flags }) => {
     if (panel === 'congress') st.proposalStatus = 'APPROVED';
     if (panel === 'shoura') st.planStatus = 'APPROVED';
   }
-  const reports = !missing.length && !invalid.length ? writeVoteReports(id, st, panel, resultRecord, dirAbs) : [];
+  const reports = !missing.length && !invalid.length ? writeVoteReports(id, st, panel, resultRecord, voteDir) : [];
   writeState(id, st);
   const finalizedRound = (st.rounds || []).find((item) => item.id === resultRecord.roundId);
   appendRoundEvent(id, finalizedRound, 'VOTE_RESULT', JSON.stringify({ result, counts, votes, approved: resultRecord.approved, objections, evidenceChecks }, null, 2));
@@ -1917,7 +1917,7 @@ function allowedTestFiles(args, marker) {
 }
 function allowedExecution(command, args) {
   if (command === process.execPath) {
-    if (process.versions.bun && (allowedTestFiles(args, 'test') || (args.length === 2 && args[0] === 'run' && args[1] === 'test'))) return true;
+    if (process.versions.bun && allowedTestFiles(args, 'test')) return true;
     if (!process.versions.bun && allowedTestFiles(args, '--test')) return true;
     if (!process.versions.bun && args.length === 2 && args[0] === '--check') {
       const file = path.resolve(ROOT, args[1]);
