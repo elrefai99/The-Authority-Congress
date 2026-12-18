@@ -59,7 +59,7 @@ const issueTestSession = (id, agentId, metadata = {}) => {
   const nonce = randomBytes(16).toString('hex');
   const signature = createHmac('sha256', runtimeKeyFor(id)).update(`${id}|${agentId}|${round.id}|${state.version}|${nonce}`).digest('hex');
   state.agentSessions ||= [];
-  state.agentSessions.push({ nonce, agentId, roundId: round.id, proposalVersion: state.version, questionsSubmitted: true, analysisUsed: true, used: false, ...metadata });
+  state.agentSessions.push({ nonce, agentId, roundId: round.id, proposalVersion: state.version, questionsSubmitted: panel === 'congress', analysisUsed: panel === 'congress', used: false, ...metadata });
   writeState(id, state);
   const token = `${agentId}.${round.id}.${nonce}.${signature}`;
   testTokens.set(`${id}:${agentId}`, token);

@@ -107,6 +107,8 @@ const claudeMarket = readJson(path.join(root, '.claude-plugin', 'marketplace.jso
 assert.equal(claudeMarket.metadata.version, version);
 assert.equal(claudeMarket.plugins[0].version, version);
 const cursorMarket = readJson(path.join(root, '.cursor-plugin', 'marketplace.json'));
+assert.equal(cursorMarket.metadata.version, version);
+assert.equal(cursorMarket.plugins[0].version, version);
 assert.equal(cursorMarket.plugins[0].source, './plugins/cursor/lx-congress');
 const codexMarket = readJson(path.join(root, '.agents', 'plugins', 'marketplace.json'));
 assert.equal(
@@ -122,7 +124,7 @@ exists(path.join(root, 'plugins', 'antigravity', 'lx-congress', antigravity.logo
 const codexSkill = fs.readFileSync(path.join(root, 'adapters', 'codex', 'skills', 'tac', 'SKILL.md'), 'utf8');
 assert.match(codexSkill, /Keep standalone audits, reviews, analysis, and advice in chat without project files/);
 assert.match(codexSkill, /replies exactly `start`/i);
-assert.match(codexSkill, /run `scripts\/lx\.mjs snapshot <ID> --next <STATE>`/);
+assert.match(codexSkill, /snapshot <ID> --next <STATE>/);
 assert.match(codexSkill, /Congress members ask exactly three distinct, task-specific, challenging questions each/);
 assert.match(codexSkill, /challenge the evidence, failure paths, and strongest alternative/);
 assert.match(codexSkill, /Never share reports before asking the President/);
@@ -137,7 +139,7 @@ for (const name of ['tac-congress', 'tac-shoura', 'tac-authority', 'tac-veto']) 
 const claudeSkill = fs.readFileSync(path.join(root, 'adapters', 'claude-code', 'SKILL.md'), 'utf8');
 assert.doesNotMatch(claudeSkill, /init --check|init --yes/);
 assert.match(claudeSkill, /replies exactly `start`/i);
-assert.match(claudeSkill, /run `scripts\/lx\.mjs snapshot <ID> --next <STATE>`/);
+assert.match(claudeSkill, /snapshot <ID> --next <STATE>/);
 assert.match(claudeSkill, /Each Congress member asks exactly three distinct, task-specific, challenging questions/);
 assert.match(claudeSkill, /test alternatives and failure paths/);
 assert.match(claudeSkill, /Never share reports before asking the President/);
@@ -172,7 +174,7 @@ assert.match(example, /## President's original request/);
 for (const target of ['codex', 'antigravity', 'cursor']) {
   const skill = fs.readFileSync(path.join(root, 'plugins', target, 'lx-congress', 'skills', 'tac', 'SKILL.md'), 'utf8');
   assert.match(skill, /replies exactly `start`/i);
-  assert.match(skill, /run `scripts\/lx\.mjs snapshot <ID> --next <STATE>`/);
+  assert.match(skill, /snapshot <ID> --next <STATE>/);
   assert.match(skill, /Never share reports before asking the President/);
 }
 

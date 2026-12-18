@@ -33,20 +33,16 @@ test('runtime execution records real QA output and rejects failed checks', () =>
   const passing = runQaTest(id, 'qa-primary.test.mjs', 'T-SETUP');
   assertRun(passing, 0, 'actual Node test command failed');
   const passingRecord = JSON.parse(passing.stdout);
-  const npmTestFile = write('npm.test.mjs', "import test from 'node:test'; import assert from 'node:assert/strict'; test('package script', () => assert.equal(2 + 2, 4));\n");
-  write('package.json', JSON.stringify({ scripts: { test: process.versions.bun ? 'bun test npm.test.mjs' : 'node --test npm.test.mjs' } }));
-  const npmResult = process.versions.bun
-    ? run('run', id, '--actor', 'qa-engineer', '--task', 'T-SETUP', '--command', process.execPath, '--args', JSON.stringify(['run', 'test']))
-    : run('run', id, '--actor', 'qa-engineer', '--task', 'T-SETUP', '--command', 'npm', '--args', JSON.stringify(['test']));
-  assertRun(npmResult, 0, 'actual npm test command failed');
-  const npmRecord = JSON.parse(npmResult.stdout);
+  const pathResolvedCommand = run('run', id, '--actor', 'qa-engineer', '--task', 'T-SETUP', '--command', 'npm', '--args', JSON.stringify(['test']));
+  assertRun(pathResolvedCommand, 1, 'PATH-resolved npm execution bypassed the executable allowlist');
+  assert.match(pathResolvedCommand.stderr, /allowlist/);
   const failingFile = write('qa-fail.test.mjs', "import test from 'node:test'; test('failure', () => { throw new Error('expected failure'); });\n");
   const failing = run('run', id, '--actor', 'qa-engineer', '--task', 'T-SETUP', '--command', process.execPath, '--args', JSON.stringify(testArgs(failingFile)));
   assertRun(failing, 1, 'failing test command returned success');
   const failingRecord = JSON.parse(failing.stdout);
   write(
     'qa-fail.md',
-    qaReport('| Unit tests | PASS | EXECUTION:' + passingRecord.id + ' |\n| npm tests | PASS | EXECUTION:' + npmRecord.id + ' |', [qaLine(id, passingRecord), qaLine(id, npmRecord), qaLine(id, failingRecord)])
+    qaReport('| Unit tests | PASS | EXECUTION:' + passingRecord.id + ' |', [qaLine(id, passingRecord), qaLine(id, failingRecord)])
   );
   const result = run('check', 'qa-fail.md', '--qa', '--id', id);
   assertRun(result, 1, 'QA with a failed command unexpectedly passed');
@@ -139,6 +135,10 @@ test('write guard blocks traversal and symlink escapes', () => {
   const escapedEvidence = run('tally', id, '--panel', 'congress', '--dir', voteDir, '--objections', 'none');
   assert.equal(JSON.parse(escapedEvidence.stdout).result, 'INCOMPLETE');
   assert.equal(JSON.parse(escapedEvidence.stdout).evidenceChecks[agents[0]].status, 'INACCESSIBLE_SOURCE');
+  fs.symlinkSync(outside, path.join(proposalDir, 'votes-link'), 'junction');
+  const escapedVoteDirectory = run('tally', id, '--panel', 'congress', '--dir', path.join('.lx-congress', 'records', 'proposals', id, 'votes-link'), '--objections', 'none');
+  assertRun(escapedVoteDirectory, 1, 'tally read votes from a directory symlink escaping proposal storage');
+  assert.match(escapedVoteDirectory.stderr, /directory inside this proposal record|must be inside this proposal record/);
 });
 
 test('The Authority enforces its six roles, task ownership, and independent QA approval', () => {
