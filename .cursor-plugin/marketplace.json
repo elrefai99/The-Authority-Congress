@@ -1,12 +1,12 @@
 {
   "name": "tac-marketplace",
   "owner": { "name": "Mohammed Elrefai" },
-  "metadata": { "description": "The Authority Congress coding-agent plugin.", "version": "1.1.1" },
+  "metadata": { "description": "The Authority Congress coding-agent plugin.", "version": "1.1.2" },
   "plugins": [
     {
       "name": "lx-congress",
       "source": "./plugins/cursor/lx-congress",
-      "version": "1.1.1",
+      "version": "1.1.2",
       "description": "Self-contained TAC governance skills and subagents."
     }
   ]
