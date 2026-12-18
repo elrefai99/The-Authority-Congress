@@ -24,6 +24,7 @@ export function build({ coreDir, adapterDir, outDir, version }) {
         name: 'lx-congress',
         displayName: 'TAC',
         version,
+        repository: 'https://github.com/elrefai99/The-Authority-Congress',
         description:
           'Self-contained governance workflow: Congress proposes, Shoura reviews, The Authority executes, and the President decides.',
         logo: 'assets/authority-congress-horizontal-2400.png',
@@ -33,7 +34,7 @@ export function build({ coreDir, adapterDir, outDir, version }) {
           '/tac-shoura review this plan',
         ],
         author: { name: 'Mohammed Elrefai' },
-        license: 'MIT',
+        license: 'Apache-2.0',
       },
       null,
       2

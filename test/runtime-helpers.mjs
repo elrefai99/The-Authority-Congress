@@ -120,7 +120,10 @@ const voteFile = (decision, objection = null, version = 1) =>
   `DECISION: ${decision}\nMAIN_POSITION: The current proposal meets the defined acceptance needs with bounded implementation scope.\nASSUMPTIONS: Existing account data behavior matches the repository evidence reviewed for this vote.\nSTRONGEST_COUNTERARGUMENT: Concurrent writes could still expose a migration failure not covered by current evidence.\nDECISION_CHANGING_EVIDENCE: A reproducible data-loss case would change this vote to reject pending a fix.\nSUPPORTING_EVIDENCE: The proposal defines acceptance checks and rollback behavior for account data.\nRISKS_AND_LIMITATIONS: Runtime checks cannot prove host isolation or semantic correctness of every test.\nJUSTIFICATION: Approve because the proposal addresses the stated risks and required behavior.\nEVIDENCE: The proposal defines acceptance checks and rollback behavior for account data.\nEVIDENCE_CLASSIFICATION: TECHNICAL_OPINION\nEVIDENCE_REF: report/proposal-v${version}.md#Acceptance criteria\nEVIDENCE_QUOTE: \"The proposal preserves account data and verifies rollback behavior.\"\nOBJECTIONS_ADDRESSED: ${objection ? objection.id : 'none'}\n${objection ? `OBJECTION_RESOLUTION: ${objection.id} - ${objection.status === 'OPEN' ? 'UNRESOLVED' : 'RESOLVED'}: The proposal preserves account data and verifies rollback behavior. | EVIDENCE_REF: report/proposal-v${version}.md#Acceptance criteria | EVIDENCE_QUOTE: \"The proposal preserves account data and verifies rollback behavior.\"\n` : ''}`;
 const writeVotes = (id, directory, agents, decision, objection = null, version = 1) => {
   const folder = path.join('.lx-congress', 'records', 'proposals', id, directory);
-  for (const agent of agents) write(path.join(folder, `${agent}.md`), `AGENT_TOKEN: ${issueTestSession(id, agent)}\n${voteFile(decision, objection, version)}`);
+  for (const agent of agents) {
+    const text = voteFile(decision, objection, version).replace(/^EVIDENCE:\s*.*$/im, 'EVIDENCE: The proposal preserves account data and verifies rollback behavior.');
+    write(path.join(folder, `${agent}.md`), `AGENT_TOKEN: ${issueTestSession(id, agent)}\n${text}`);
+  }
   return folder;
 };
 const passCongress = (id, directory = 'congress-votes') => {
@@ -164,7 +167,7 @@ const qaLine = (id, record) => {
 const qaReport = (criteria, commands, decision = 'PASS') => {
   const evidenceId = criteria.match(/EXECUTION:([0-9a-f-]{36})/i)?.[1] || '00000000-0000-0000-0000-000000000000';
   const ids = commands.map((line) => line.match(/EXECUTION:([0-9a-f-]{36})/i)?.[1]).filter(Boolean);
-  const types = ids.length >= 4 ? ['acceptance', 'integration', 'regression', 'security'] : ids.length >= 3 ? ['acceptance', 'integration', 'regression'] : ['acceptance'];
+  const types = ids.length >= 5 ? ['acceptance', 'integration', 'regression', 'security', 'cross-platform'] : ids.length >= 4 ? ['acceptance', 'integration', 'regression', 'security'] : ids.length >= 3 ? ['acceptance', 'integration', 'regression'] : ['acceptance'];
   const validations = types.map((type, index) => `VALIDATION: ${type} | EXECUTION:${ids[index] || evidenceId}`).join('\n');
   return `DECISION: ${decision}\nMAIN_POSITION: Validation result follows the captured runtime test outcomes.\nASSUMPTIONS: The recorded command is the required test for the approved acceptance criteria.\nSTRONGEST_COUNTERARGUMENT: Passing tests may miss behavior outside the exercised cases.\nDECISION_CHANGING_EVIDENCE: Any nonzero required command changes the result to FAIL.\nSUPPORTING_EVIDENCE: Runtime execution records contain captured stdout, stderr, and exit codes.\nRISKS_AND_LIMITATIONS: Local records do not prove isolation from the host operating system account.\nFINDINGS: recorded test evidence\nRISKS: no unverified claims\nRECOMMENDATIONS: none\nREQUIRED_ACTIONS: none\n${criteria}\n| The proposal preserves account data and verifies rollback behavior. | PASS | EXECUTION:${evidenceId} |\n${validations}\n${commands.join('\n')}\n`;
 };

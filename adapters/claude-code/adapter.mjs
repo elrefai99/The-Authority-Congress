@@ -32,6 +32,8 @@ export function build({ coreDir, adapterDir, outDir, version }) {
     description:
       'Multi-agent software engineering governance: Congress proposes, Shoura reviews, The Authority executes, and the President decides.',
     version,
+    license: 'Apache-2.0',
+    repository: 'https://github.com/elrefai99/The-Authority-Congress',
     author: { name: 'Mohammed Elrefai' },
   };
   fs.writeFileSync(path.join(pluginRoot, '.claude-plugin', 'plugin.json'), JSON.stringify(manifest, null, 2) + '\n');

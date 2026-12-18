@@ -200,6 +200,22 @@ test('Arabic proposal evidence is retrieved and tallied', () => {
   assert.equal(JSON.parse(tally.stdout).result, 'PASS', tally.stdout);
 });
 
+test('tally rejects forged role tokens even when a vote file uses a trusted agent name', () => {
+  const id = createProposal('simple');
+  startCongress(id);
+  const agents = JSON.parse(run('status', id).stdout).state.panels.congress;
+  const voteDir = 'forged-votes';
+  writeVotes(id, voteDir, agents, 'APPROVE');
+  const forged = path.join(voteDir, `${agents[0]}.md`);
+  write(forged, fs.readFileSync(path.join(temp, '.lx-congress', 'records', 'proposals', id, forged), 'utf8').replace(/^AGENT_TOKEN:.*$/m, 'AGENT_TOKEN: product-analyst.fake-round.invalid.invalid'));
+  transition(id, 'CONGRESS_VOTING');
+  const result = run('tally', id, '--panel', 'congress', '--dir', voteDir, '--objections', 'none');
+  assertRun(result, 0);
+  const tally = JSON.parse(result.stdout);
+  assert.equal(tally.result, 'INCOMPLETE');
+  assert.ok(tally.invalid.some((item) => item.problems.some((problem) => problem.includes('signed role session'))));
+});
+
 test('vote tally binds trusted members, thresholds, evidence, objections, versions, and discussion rounds', () => {
   const id = createProposal();
   startCongress(id);
@@ -277,7 +293,7 @@ test('Congress rejection and tied votes cannot advance to Shoura', () => {
   const rejectedDir = writeVotes(rejectedId, 'rejected-votes', congress, 'REJECT');
   transition(rejectedId, 'CONGRESS_VOTING');
   const rejected = run('tally', rejectedId, '--panel', 'congress', '--dir', rejectedDir, '--objections', 'none');
-  assert.equal(JSON.parse(rejected.stdout).result, 'REJECT');
+  assert.equal(JSON.parse(rejected.stdout).result, 'REJECT', rejected.stdout);
   transition(rejectedId, 'CONGRESS_REJECTED');
   assertRun(run('state', rejectedId, '--to', 'SHOURA_REVIEW'), 1, 'Congress rejection reached Shoura');
 

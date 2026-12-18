@@ -48,13 +48,12 @@ assert.equal(roles.filter((role) => role.authority === 'authority').length, 6);
 assert.deepEqual(roles.filter((role) => /^developer-[1-4]$/.test(role.id)).map((role) => role.id).sort(), ['developer-1', 'developer-2', 'developer-3', 'developer-4']);
 assert.equal(roles.filter((role) => role.authority === 'authority' && role.id === 'authority-manager').length, 1);
 assert.equal(roles.filter((role) => role.authority === 'authority' && role.id === 'qa-engineer').length, 1);
-assert.deepEqual(Object.values(governance.tiers).map((tier) => tier.developers), [4, 4, 4]);
-for (const tier of Object.values(governance.tiers)) {
-  assert.equal(tier.congress.length, 5);
-  assert.equal(tier.congressThreshold, 3);
-  assert.equal(tier.shoura.length, 4);
-  assert.equal(tier.shouraThreshold, 4);
-}
+assert.deepEqual(Object.keys(governance.tiers), ['simple', 'medium', 'full']);
+assert.deepEqual(Object.values(governance.tiers).map((tier) => tier.developers), [1, 2, 4]);
+assert.deepEqual(Object.values(governance.tiers).map((tier) => tier.congress.length), [3, 4, 5]);
+assert.deepEqual(Object.values(governance.tiers).map((tier) => tier.shoura.length), [2, 3, 4]);
+assert.ok(Object.values(governance.tiers).every((tier) => tier.shouraThreshold === tier.shoura.length));
+assert.deepEqual(Object.values(governance.tiers).map((tier) => tier.validation.length), [2, 3, 5]);
 
 for (const role of roles) exists(path.join(root, 'core', 'roles', `${role.id}.md`));
 
@@ -67,6 +66,9 @@ for (const target of targets) {
 
   assert.equal(manifest.name, 'lx-congress');
   assert.equal(manifest.version, version);
+  assert.equal(manifest.license, 'Apache-2.0');
+  assert.equal(manifest.repository, 'https://github.com/elrefai99/The-Authority-Congress');
+  exists(path.join(pluginRoot, 'LICENSE'));
   assert.equal(
     fs.readdirSync(path.join(pluginRoot, 'agents')).filter((file) => file.endsWith('.md')).length,
     roles.length

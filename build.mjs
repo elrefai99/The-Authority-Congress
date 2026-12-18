@@ -43,6 +43,7 @@ for (const t of targets) {
   const outDir = path.join(here, 'dist', t);
   fs.rmSync(outDir, { recursive: true, force: true }); // only our own generated output
   const res = mod.build({ coreDir, adapterDir: path.join(here, 'adapters', t), outDir, version });
+  fs.copyFileSync(path.join(here, 'LICENSE'), path.join(res.pluginRoot, 'LICENSE'));
   fs.copyFileSync(
     path.join(coreDir, 'shared', 'adapter-capabilities.json'),
     path.join(res.pluginRoot, 'references', 'adapter-capabilities.json')

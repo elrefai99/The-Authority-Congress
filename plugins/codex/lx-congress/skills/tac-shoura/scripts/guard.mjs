@@ -43,7 +43,10 @@ if (!within(fs.realpathSync(existing), root)) block('target resolves outside the
 
 const lx = path.join(root, '.lx-congress');
 const records = path.join(lx, 'records', 'proposals');
+const keys = path.join(lx, 'keys');
 const orchestratorOnly = (p) => /(^|[\\/])(state\.json|history\.md)$/.test(p) || /[\\/]presidential[\\/]/.test(p);
+
+if (within(abs, keys)) block('TAC integrity keys are protected from agent writes');
 
 if (within(abs, lx)) {
   if (!within(abs, records))
