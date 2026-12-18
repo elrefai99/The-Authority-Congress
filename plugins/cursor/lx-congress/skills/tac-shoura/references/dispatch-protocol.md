@@ -31,13 +31,15 @@ Common fields: `MODE`, `PROPOSAL_ID`, `OUTPUT_FILE`, `INPUTS` (paths), `FOCUS` (
 ## Congress
 | Step | Agents (parallel) | MODE | INPUTS | OUTPUT_FILE |
 |---|---|---|---|---|
-| Questions | panel, exactly 3 per agent, every round | ASK | task and President context | `.../questions/<agent>.md` |
+| Questions | assigned panel, exactly 3 per agent, every round | ASK | task and President context | `.../questions/<agent>.md` |
 | Round A | panel | ANALYZE | President's answers and `RP/proposal-v<N>.md` or `RP/idea.md` for v1 | `RP/congress/round-<RR>/analysis/<agent>.md` |
 | Round B | panel, only after President approval | CHALLENGE | other agents' Round A files, by path | `.../challenge/<agent>.md` |
 | Revision | panel | REVISE | `RP/shoura/review-<RR>.md` objections for the agent's domain, changed sections, current plan path | `.../revise/<agent>.md` |
 | Vote | panel | VOTE | consolidated plan path | `.../vote/<agent>.md` |
 
 The orchestrator presents the ten questions in chat and waits for the President's answers. Each member then analyzes independently. Before Round B, show the reports and ask whether Congress may cross-review them; wait for `start`. Without approval, skip Round B. The orchestrator consolidates allowed inputs into `proposal-v<N>.md` from `templates/proposal.md`, maps every finding ID in the disposition table, resolves follow-up questions with the President, then requests separate votes.
+
+For persistent Congress questions, analysis, and voting, open the panel round, issue signed role sessions from the President's interactive console with `lx.mjs session <ID> issue --panel congress|shoura`, and pass each returned token privately to its matching role. Include `--token <TOKEN>` with `questions` and `analysis`; include `AGENT_TOKEN: <TOKEN>` in its ballot. A request without its matching token is invalid. Tokens expire with their proposal version and round and cannot be reused for another role. This verifies runtime-issued role credentials; it does not prove the host's agent identity or isolate agents from the host account.
 
 ## Shoura
 | Step | Agents (parallel) | MODE | INPUTS | OUTPUT_FILE |
@@ -56,14 +58,14 @@ The orchestrator presents the ten questions in chat and waits for the President'
 | Final review | authority-manager | FINAL_REVIEW | final diff scope, QA file | `RP/authority/final-review.md` |
 | Delivery | authority-manager | DELIVERY_REPORT | progress, QA, review paths, template path | `RP/authority/delivery-draft.md` |
 
-The Authority Manager registers one task for each Developer with `lx.mjs task <ID> add --actor authority-manager --owner developer-<1..4>`, including unique file ownership. The assigned Developer starts and completes only their task; completion sets `READY_FOR_QA`, not approval. QA runs tests through `lx.mjs run <ID> --actor qa-engineer --task <TASK-ID>` and verifies each task with `lx.mjs task <ID> verify <TASK-ID> --actor qa-engineer --execution <QA-EXECUTION-ID>`. Failed tasks support two retries, then require Presidential review.
+The Authority Manager registers one task for each Developer selected by the tier, including unique file ownership. The assigned Developer starts and completes only their task; completion sets `READY_FOR_QA`, not approval. QA runs allowlisted tests through `lx.mjs run <ID> --actor qa-engineer --task <TASK-ID>` and verifies each task with `lx.mjs task <ID> verify <TASK-ID> --actor qa-engineer --execution <QA-EXECUTION-ID>`. Failed tasks support two retries, then require Presidential review.
 
 Draft files written by agents are inputs. The stamped, numbered reports (`lx.mjs report`) are what the orchestrator writes from them so timestamps and numbering are real.
 
 ## After each fan-out
 1. Wait for every dispatched agent to report back; do nothing dependent meanwhile.
 2. `lx.mjs check --dir <dir> --expect <agents> --decision <values>` (for persistent QA use `lx.mjs check <qa-report> --qa --id <ID>`). QA reports are retained at `authority/qa/report-<n>.md`. QA PASS requires every criterion to cite a verified execution ID. Every command must match a runtime execution record with exit code 0 and a valid digest. A failed, missing, or invalid run keeps the result FAIL. A missing or invalid agent report means the agent did not complete: record it, retry once, then escalate to the President.
-3. Read the structured objection records from runtime state. Each vote must include structured reasoning, a claim in `EVIDENCE:`, `EVIDENCE_REF: <file#heading>`, an exact `EVIDENCE_QUOTE: "<excerpt>"`, and `OBJECTIONS_ADDRESSED:` listing every recorded ID or `none`. Each objection disposition must match its runtime status and include its claim, reference, and exact quote. Run `lx.mjs tally <ID> --panel <panel> --dir <dir> --objections <IDs|none>`. Tally retrieves the referenced section, verifies the quote, checks lexical overlap and simple polarity conflicts, and reports semantic correctness as unverified. Role names do not authenticate voters; inspect ballots before each President-approved handoff.
+3. Read the structured objection records from runtime state. Each vote must include its issued `AGENT_TOKEN`, structured reasoning, a claim in `EVIDENCE:` identical in meaning and wording to its exact `EVIDENCE_QUOTE: "<excerpt>"`, `EVIDENCE_REF: <file#heading>`, and `OBJECTIONS_ADDRESSED:` listing every recorded ID or `none`. Each objection disposition must match its runtime status and include its claim, reference, and exact quote. Run `lx.mjs tally <ID> --panel <panel> --dir <dir> --objections <IDs|none>`. Tally verifies source retrieval, exact quote, claim equality, and direct decision polarity. This does not establish truth or broader semantic entailment.
 4. Write the stamped report, then transition the state.
 
-In the full workflow, The Authority always has six instances: one Manager, four separately spawned Developers, and one independent QA Engineer.
+In the full workflow, The Authority has six instances: one Manager, four separately spawned Developers, and one independent QA Engineer. Reduced tiers use the smaller trusted roster and still require independent QA.

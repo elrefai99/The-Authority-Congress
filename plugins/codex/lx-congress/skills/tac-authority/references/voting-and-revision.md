@@ -1,13 +1,13 @@
 # Voting and the mandatory revision loop
 
 ## Voting
-- Every tier uses exactly five Congress members and four Shoura members. Congress requires 3/5 approvals. Shoura requires unanimous 4/4 approval. Callers cannot provide panel membership or thresholds.
+- Simple uses 3 Congress members (2 approvals), 2 unanimous Shoura members, and 1 Developer. Medium uses 4 (3 approvals), 3 unanimous Shoura members, and 2 Developers. Full uses 5 (3 approvals), 4 unanimous Shoura members, and 4 Developers. Callers cannot provide panel membership or thresholds.
 - Congress votes: `APPROVE`, `REJECT`, `ABSTAIN`, `UNANSWERED`, or `FAILED_TO_RUN`. Shoura supports the same states plus `REQUEST_REVISION`. Votes need `EVIDENCE_CLASSIFICATION: VERIFIED_FACT|UNVERIFIED_ASSUMPTION|TECHNICAL_OPINION|RECOMMENDATION|RISK`, explicit reasoning in `JUSTIFICATION:`, `EVIDENCE:`, `EVIDENCE_REF: <file#heading>`, and `EVIDENCE_QUOTE: "<exact excerpt>"`. The runtime retrieves the section, checks the quote and lexical relevance, and reports semantic correctness as `UNVERIFIED`.
 - Shoura decisions: `APPROVE`, `REQUEST_REVISION`, `REJECT`. Only `APPROVE` counts toward the threshold. Each decision needs the same reasoning and evidence fields, plus an explicit objection disposition.
 - Record objections with `lx.mjs objection <ID> open --by <role> --text <specific objection> --ref <existing evidence> --severity critical|major|minor --type security|data-loss|other`. Caller-supplied blocker text does not affect the tally. An open critical objection blocks Shoura approval until resolution.
 - Tallies come from `lx.mjs tally`, which reads the agents' own files. Never tally from paraphrased replies. A missing or malformed file is `INCOMPLETE`, never an approval: retry that agent once, then escalate to the President with the failure recorded.
 - Run tally with the exact objection IDs recorded by the runtime: `--objections <IDs|none>`. The runtime rejects missing, extra, stale, or unresolvable objections. Each vote must include `OBJECTION_RESOLUTION: <ID> - RESOLVED: <claim> | EVIDENCE_REF: <file#heading> | EVIDENCE_QUOTE: "<exact excerpt>"`. A passing count cannot override an open critical Shoura objection.
-- Role names and vote files do not authenticate voters. The host does not expose a verified agent identity to the runtime. Treat ballots as untrusted inputs; the President must inspect them before approving a stage handoff. Identity verification remains `UNSUPPORTED`.
+- Vote files require a runtime signed, proposal and round scoped, single use role session. Issue it from an interactive console with `lx.mjs session <ID> issue --panel congress|shoura`; include the returned token only in that agent's ballot. This authenticates possession of an orchestrator issued role token, not the host's underlying agent identity. Preserve that host limitation in reports.
 - `lx.mjs override` needs an interactive console confirmation. It records the decision, but does not authenticate a human beyond the local host session.
 
 ## Revision loop (Shoura -> Congress, never Shoura -> Authority)
