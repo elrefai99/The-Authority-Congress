@@ -266,7 +266,7 @@ function retrieveEvidence(reference, proposalId) {
   while (end < lines.length && !new RegExp(`^#{1,${level}}\\s+`).test(lines[end])) end++;
   return { status: 'RETRIEVED', file: rel(candidate), content: lines.slice(heading, end).join('\n') };
 }
-function checkEvidence(claim, reference, quote, proposalId) {
+function checkEvidence(claim, reference, quote, proposalId, decision = null) {
   const source = retrieveEvidence(reference, proposalId);
   if (source.status !== 'RETRIEVED') return { ...source, relevance: 'UNVERIFIED' };
   const normalized = (value) => value.normalize('NFKC').toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -280,6 +280,9 @@ function checkEvidence(claim, reference, quote, proposalId) {
     return { status: 'QUOTE_NOT_FOUND', file: source.file, relevance: 'UNVERIFIED' };
   if (normalized(claim) !== normalizedExcerpt)
     return { status: 'SEMANTIC_REVIEW_REQUIRED', file: source.file, relevance: 'DIRECT_QUOTE_ONLY', semanticCorrectness: 'UNVERIFIED' };
+  const negativeClaim = /\b(?:not|never|no|without|cannot|can't|doesn't|isn't|aren't|failed|fails|fail|false|rejects?|unverified|unsafe)\b|لا|ليست?|لم|لن|غير|بدون|يفشل|فشل|ترفض|يرفض/iu.test(claim);
+  if (decision === 'APPROVE' && negativeClaim)
+    return { status: 'CONTRADICTED', file: source.file, relevance: 'DECISION_POLARITY', semanticCorrectness: 'CONTRADICTED' };
   return { status: 'RELEVANT_QUOTE', file: source.file, relevance: 'DIRECT_QUOTE', semanticCorrectness: 'DIRECT_QUOTE' };
 }
 function evidenceExists(reference, proposalId) {
@@ -1784,7 +1787,7 @@ commands.tally = ({ pos, flags }) => {
       voteProblems.push(`EVIDENCE_CLASSIFICATION must be ${EVIDENCE_CLASSIFICATIONS.join('|')}`);
     if (!meaningful(evidenceRef, 5) || !/[\/.#:]|\b(?:test|command|criterion|finding)\b/i.test(evidenceRef))
       voteProblems.push('EVIDENCE_REF needs a verifiable artifact, test, command, criterion, or finding');
-    const evidenceCheck = checkEvidence(evidence, evidenceRef, evidenceQuote, id);
+    const evidenceCheck = checkEvidence(evidence, evidenceRef, evidenceQuote, id, d);
     evidenceChecks[agent] = { ...evidenceCheck, retrievedExcerpt: evidenceCheck.status === 'RELEVANT_QUOTE' ? evidenceQuote : null };
     if (!['RELEVANT_QUOTE'].includes(evidenceCheck.status))
       voteProblems.push(`evidence ${evidenceCheck.status}: ${evidenceRef}`);
