@@ -8,7 +8,7 @@ Classify before invoking any agent, show the classification and the panel to the
 | medium | API endpoint, small feature, change inside an existing module | 4; 3 of 4 | 3; unanimous 3 of 3 | 1 manager, 2 developers, 1 QA |
 | full | architecture change, major feature, database migration, security-sensitive work, cross-module change, major performance work | 5; 3 of 5 | 4; unanimous 4 of 4 | 1 manager, 4 developers, 1 QA |
 
-Simple requires acceptance and regression validation. Medium adds integration validation. Full also requires security and cross-platform validation. Each validation type needs a separate successful runtime execution linked from the QA report.
+Simple requires acceptance and regression validation. Medium adds integration validation. Full also requires security validation. Each validation type needs a separate successful runtime execution linked from the QA report. Cross-platform guarantees are checked by the repository's CI matrix because one local runtime cannot prove behavior on other operating systems.
 
 Rules:
 - In a full workflow, never silently skip a mandatory stage.
