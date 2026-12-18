@@ -1,4 +1,4 @@
-import { assert, evaluateCompliance, fs, path, test, root, runtime, temp, run, assertRun, write, proposalBody, seedCongressRound, planBody, createProposal, transition, startCongress, voteFile, writeVotes, passCongress, prepareShoura, authorizeAuthority, runQaTest, qaLine, qaReport } from './runtime-helpers.mjs';
+import { assert, evaluateCompliance, fs, path, test, root, runtime, temp, run, assertRun, write, issueTestSession, proposalBody, seedCongressRound, planBody, createProposal, transition, startCongress, voteFile, writeVotes, passCongress, prepareShoura, authorizeAuthority, runQaTest, qaLine, qaReport } from './runtime-helpers.mjs';
 
 test('compliance engine fails closed for missing constitutional evidence', () => {
   const vote = evaluateCompliance('CONGRESS_VOTE', {
@@ -53,8 +53,9 @@ test('Congress question and analysis commands record round-scoped evidence', () 
   assertRun(run('round', id, 'congress'), 0, 'Congress discussion round failed');
   assert.ok(fs.existsSync(path.join(temp, '.lx-congress', 'records', 'proposals', id, 'congress', 'rounds', 'round-01.md')));
   const agent = JSON.parse(run('status', id).stdout).state.panels.congress[0];
+  const token = issueTestSession(id, agent, { questionsSubmitted: false, analysisUsed: false });
   const questions = write('congress-questions.md', 'QUESTION 1: Which API migration checks prove account data remains consistent during concurrent updates and rollback?\nREASON 1: The migration can race concurrent account writes.\nAFFECTS 1: Account data consistency acceptance check.\nQUESTION 2: How will rollback restore account state if concurrent API migration writes fail?\nREASON 2: Failed writes can corrupt rollback snapshots.\nAFFECTS 2: Recovery behavior acceptance check.\nQUESTION 3: What acceptance measure detects data loss?\nREASON 3: Undetected loss could pass superficial migration checks.\nAFFECTS 3: Data integrity verification.\n');
-  const added = run('questions', id, 'add', '--agent', agent, '--body-file', questions);
+  const added = run('questions', id, 'add', '--agent', agent, '--token', token, '--body-file', questions);
   assertRun(added, 0, 'constitutional questions were not recorded');
   const records = JSON.parse(added.stdout).questions;
   assert.equal(records.length, 3);
@@ -63,7 +64,7 @@ test('Congress question and analysis commands record round-scoped evidence', () 
   assertRun(answer, 1, 'noninteractive answer was accepted as a Presidential response');
   assert.match(answer.stderr, /requires an interactive console/);
   const analysis = write('independent-analysis.md', 'MAIN_POSITION: The migration should preserve account consistency.\nASSUMPTIONS: Transactional snapshots remain available during concurrent writes.\nEVIDENCE: The proposal defines rollback acceptance criteria and data checks.\nRISKS: Snapshot races can lose recent account updates.\n');
-  assertRun(run('analysis', id, '--agent', agent, '--body-file', analysis), 0, 'independent Congress analysis was not recorded');
+  assertRun(run('analysis', id, '--agent', agent, '--token', token, '--body-file', analysis), 0, 'independent Congress analysis was not recorded');
   const state = JSON.parse(run('status', id).stdout).state;
   assert.equal(state.questions.filter((item) => item.agentId === agent && item.answerStatus === 'PENDING').length, 3);
   assert.ok(state.analyses.some((item) => item.agentId === agent && item.roundId === state.rounds.at(-1).id));

@@ -1,4 +1,4 @@
-import { assert, evaluateCompliance, fs, path, test, root, runtime, temp, run, assertRun, write, proposalBody, seedCongressRound, planBody, createProposal, transition, startCongress, voteFile, writeVotes, passCongress, prepareShoura, authorizeAuthority, runQaTest, qaLine, qaReport } from './runtime-helpers.mjs';
+import { assert, evaluateCompliance, fs, path, test, root, runtime, temp, run, assertRun, write, writeState, proposalBody, seedCongressRound, planBody, createProposal, transition, startCongress, voteFile, writeVotes, passCongress, prepareShoura, authorizeAuthority, runQaTest, qaLine, qaReport } from './runtime-helpers.mjs';
 
 test('consultations remain advisory and cannot alter voting panels', () => {
   const id = createProposal();
@@ -21,7 +21,7 @@ test('Presidential override requires interactive confirmation', () => {
   state.counters.congress = 1;
   state.rounds.push({ id: roundId, kind: 'congress', number: 1, proposalVersion: state.version, status: 'REJECTED' });
   state.voteRecords.push({ panel: 'congress', roundId, round: 1, proposalVersion: state.version, governanceVersion: state.governanceVersion, result: 'REJECT', approved: 0 });
-  fs.writeFileSync(statePath, JSON.stringify(state, null, 2) + '\n');
+  writeState(id, state);
   const result = run('override', id, '--stage', 'Congress', '--original', 'REJECT', '--instruction', 'Continue', '--reason', 'Test authorization', '--to', 'SHOURA_REVIEW');
   assertRun(result, 1, 'noninteractive Presidential override passed');
   assert.match(result.stderr, /requires an interactive console/);
